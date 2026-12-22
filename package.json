@@ -1,0 +1,66 @@
+{
+  "name": "ders-programi",
+  "version": "1.8.0",
+  "description": "Okul Ders Programı Hazırlama ve WhatsApp Gönderim Uygulaması",
+  "main": "electron/main.js",
+  "author": "Okul Ders Programı",
+  "license": "MIT",
+  "repository": "https://github.com/SenolOrc/ders-programi-acik-kaynak.git",
+  "devDependencies": {
+    "electron": "^31.7.7",
+    "electron-builder": "^24.13.3"
+  },
+  "scripts": {
+    "test": "node test/v160/run.js",
+    "start": "electron .",
+    "dist": "electron-builder --win --x64"
+  },
+  "publish": null,
+  "build": {
+    "asar": false,
+    "appId": "com.okul.dersprogrami",
+    "productName": "Ders Programi",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "electron/**/*",
+      "src/**/*",
+      "assets/**/*",
+      "package.json",
+      "!test/**/*",
+      "!dist/**/*",
+      "!ekranlar*/**/*"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.ico",
+      "artifactName": "DersProgrami-${target}-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Ders Programı",
+      "artifactName": "DersProgrami-Kurulum-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "DersProgrami-Tasinabilir-${version}.${ext}"
+    },
+    "publish": null
+  }
+}

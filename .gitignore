@@ -1,0 +1,29 @@
+# Bağımlılıklar ve derleme çıktıları
+node_modules/
+dist/
+
+# Ekran görüntüleri
+ekranlar40/
+ekranlar/
+
+# Günlükler ve işletim sistemi dosyaları
+*.log
+.DS_Store
+Thumbs.db
+
+# Paketleme artıkları
+*.7z
+*.part
+*.exe
+sfx.cfg
+.wine/
+
+# Yerel projeler ve özel veriler
+*.dpj
+*.csv
+*.xlsx
+*.pdf
+*.zip
+.env
+.env.*
+proje-otomatik.json

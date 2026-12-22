@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:;">
+  <title>Ders Programı</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="app">
+    <nav id="yan" aria-label="Ana menü">
+      <div class="marka">Ders Programı<small id="markaAlt">Yeni proje</small></div>
+
+      <div class="grup">1 · Tanımlar</div>
+      <a data-goster="ayarlar" tabindex="0" role="button">⚙️ Okul Ayarları</a>
+      <a data-goster="dersler" tabindex="0" role="button">📚 Dersler</a>
+      <a data-goster="derslikler" tabindex="0" role="button">🏫 Derslikler</a>
+      <a data-goster="cizelgeler" tabindex="0" role="button">🗂️ Ders Çizelgeleri</a>
+      <a data-goster="siniflar" tabindex="0" role="button">🎓 Sınıflar</a>
+      <a data-goster="ogretmenler" tabindex="0" role="button">👩‍🏫 Öğretmen ve İdareci</a>
+
+      <div class="grup">2 · Dağıtım</div>
+      <a data-goster="ogrDagitim" tabindex="0" role="button">👤 Öğretmen Bazlı Dağıtım</a>
+      <a data-goster="dagitim" tabindex="0" role="button">🧩 Sınıf Bazlı Dağıtım</a>
+      <a data-goster="istekler" tabindex="0" role="button">📝 Öğretmen İstekleri</a>
+
+      <a data-goster="formlar" tabindex="0" role="button">☑ Google Formlar</a>
+      <div class="grup">3 · Program</div>
+      <a data-goster="olustur" tabindex="0" role="button">⚡ Program Oluştur</a>
+      <a data-goster="oneri" tabindex="0" role="button">💡 Danışman / Öneriler</a>
+      <a data-goster="program" tabindex="0" role="button">📅 Program / Düzenle</a>
+      <a data-goster="nobet" tabindex="0" role="button">🛡️ Nöbet Çizelgesi</a>
+      <a data-goster="vekalet" tabindex="0" role="button">🔄 Günlük Vekâlet</a>
+
+      <a data-goster="yayin" tabindex="0" role="button">✓ Kontrol ve Onay</a>
+      <div class="grup">4 · Çıktı</div>
+      <a data-goster="cikti" tabindex="0" role="button">🖨️ PDF ve Yazdırma</a>
+      <a data-goster="whatsapp" tabindex="0" role="button">💬 WhatsApp Gönderim</a>
+
+      <div class="grup">&nbsp;</div>
+      <a data-goster="yardim" tabindex="0" role="button">❓ Kullanım Kılavuzu</a>
+
+      <div class="altBilgi" id="altBilgi">—</div>
+    </nav>
+
+    <main id="ana">
+      <div id="ustBar">
+        <h1 id="baslik">Okul Ayarları</h1>
+        <div class="sag">
+          <span id="kayitDurum"></span>
+          <button class="btn kucuk" id="btnGeriAl" disabled title="Son işlemi geri al (Ctrl+Z)">↩ Geri Al</button>
+          <button class="btn kucuk" id="btnYinele" disabled title="Geri alınan işlemi yinele (Ctrl+Y)">↪ Yinele</button>
+          <button class="btn" id="btnAc" title="Kayıtlı .dpj proje dosyasını aç">📂 Aç</button>
+          <button class="btn" id="btnKaydet" title="Projeyi ayrı bir .dpj dosyası olarak dışa aktar">💾 Farklı Kaydet (.dpj)</button>
+          <button class="btn" id="btnYedek" title="Yedek klasörüne anlık kopya al">🗄️ Yedekle</button>
+        </div>
+      </div>
+      <div id="icerik"></div>
+    </main>
+  </div>
+
+  <script src="js/store.js"></script>
+  <script src="js/solver.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/rapor.js"></script>
+  <script src="js/views-tanim.js"></script>
+  <script src="js/views-cizelge.js"></script>
+  <script src="js/views-ogretmen.js"></script>
+  <script src="js/views-dagitim.js"></script>
+  <script src="js/views-ogrdagitim.js"></script>
+  <script src="js/oneri.js"></script>
+  <script src="js/views-oneri.js"></script>
+  <script src="js/views-program.js"></script>
+  <script src="js/views-nobet.js"></script>
+  <script src="js/views-vekalet.js"></script>
+  <script src="js/views-cikti.js"></script>
+  <script src="js/yayin.js"></script>
+  <script src="js/secici.js"></script>
+  <script src="js/formlar.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

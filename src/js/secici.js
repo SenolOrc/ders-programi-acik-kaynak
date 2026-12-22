@@ -1,0 +1,72 @@
+'use strict';
+(function(g){
+  function degerlendir(state,program){
+    let hatalar;
+    try {
+      if(!program) throw Error('Program eksik.');
+      hatalar=Yayin.denetle({...state,program},state.program);
+      if(!Array.isArray(hatalar)) throw Error('Doğrulama sonucu eksik.');
+    } catch(e){hatalar=[e.message||'Program doğrulanamadı.'];}
+    const gecersiz=()=>({gecerli:false,istek:null,tam:null,oran:null,bosluk:null,fazlaGun:null,hatalar});
+    if(hatalar.length)return gecersiz();
+    try {
+      const G=state.ayarlar.gunler.length, A=state.ayarlar;
+      if(!G || !state.ogretmenler.length || !state.siniflar.length) throw Error('Eksik veri.');
+      const ders=new Map(state.ogretmenler.map(o=>[o.id,Array.from({length:G},()=>[])]));
+      for(const c of state.siniflar){
+        const z=Store.saatCetveli(c.grup,state);
+        program[c.id].forEach((row,d)=>row.forEach((x,h)=>{
+          const v=ders.get(x.ogretmenId);
+          if(!v || !z[h])throw Error('Ders bilgisi eksik.');
+          const esik=A.ogretimSekli==='ikili'?A.ikili.sabahDers:(A.ogleArasiSonrasi||Math.ceil(A.maxGunlukSaat/2));
+          const son=A.ogretimSekli==='ikili'?c.grup==='ogle':esik>0&&h>=esik;
+          const konum=A.ogretimSekli==='ikili'&&son? h+A.ikili.sabahDers:h;
+          v[d].push({h:konum,son,ilk:h===0,bitis:h===row.length-1});
+        }));
+      }
+      let istek=0,tam=0,puan=0,bosluk=0,fazlaGun=0;
+      const ekle=p=>{p=Math.max(0,Math.min(1,p));istek++;puan+=p;if(p>=1-1e-9)tam++;};
+      for(const o of state.ogretmenler){
+        const gunler=ders.get(o.id), nb=state.nobet.atama?.[o.id]?.gun;
+        const calis=gunler.filter(v=>v.length).length;
+        if(o.rol!=='idareci')
+          fazlaGun+=Math.max(0,G-calis-1);
+        let bos=0,sonSaat=0,ilkSaat=0,top=0;
+        const k=o.kisitlar||{};
+        for(const v of gunler){
+          if(!v.length)continue;
+          const hs=v.map(x=>x.h);
+          bos+=Math.max(0,Math.max(...hs)-Math.min(...hs)+1-new Set(hs).size);
+          sonSaat+=v.filter(x=>x.son).length;
+          ilkSaat+=v.filter(x=>!x.son).length;
+          top+=v.length;
+        }
+        bosluk+=bos;
+        if(Number.isInteger(k.bosGunIstegi)){
+          const d=k.bosGunIstegi;
+          if(d<0||d>=G)throw Error('Boş gün tercihi geçersiz.');
+          ekle(!gunler[d].length&&nb!==d?1:0);
+        }
+        if(!['ilk','son'].includes(k.yogunluk)&&(k.tercih==='sabah'||k.tercih==='ogleden_sonra'))
+          ekle(top?(k.tercih==='sabah'?ilkSaat:sonSaat)/top:0);
+        if(k.yogunluk==='ilk'||k.yogunluk==='son'){
+          const calis=gunler.filter(v=>v.length);
+          const uygun=calis.filter(v=>v.some(x=>k.yogunluk==='ilk'?x.ilk:x.bitis)).length;
+          ekle(calis.length?uygun/calis.length:0);
+        }
+      }
+      return {gecerli:true,istek,tam,oran:istek?100*puan/istek:100,bosluk,fazlaGun,hatalar:[]};
+    }catch(e){hatalar=[e.message||'Ölçüm yapılamadı.'];return gecersiz();}
+  }
+  function dahaIyi(a,b){
+    if(!a)return false;
+    if(!b)return a.gecerli;
+    if(a.gecerli!==b.gecerli)return a.gecerli;
+    if(!a.gecerli)return false;
+    if(a.fazlaGun!==b.fazlaGun)return a.fazlaGun<b.fazlaGun;
+    if(Math.abs(a.oran-b.oran)>1e-9)return a.oran>b.oran;
+    if(a.tam!==b.tam)return a.tam>b.tam;
+    return a.bosluk<b.bosluk;
+  }
+  g.Secici={degerlendir,dahaIyi};
+})(window);
