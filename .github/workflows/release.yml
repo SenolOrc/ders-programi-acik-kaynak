@@ -1,0 +1,124 @@
+name: Build and Release (Windows & macOS)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Sürüm etiketi (örn. v1.9.0)'
+        required: true
+        default: 'v1.9.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-mac:
+    runs-on: macos-14
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests
+        run: npm test && node test/v180/faz2.js
+
+      - name: Build macOS DMG (Apple Silicon)
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+        run: npx electron-builder --mac dmg --arm64 --publish never
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-dist
+          path: dist/*.dmg
+          if-no-files-found: error
+
+  build-win:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build Windows EXE (NSIS & Portable)
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+        run: npx electron-builder --win --x64 --publish never
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: win-dist
+          path: dist/*.exe
+          if-no-files-found: error
+
+  release:
+    needs: [build-mac, build-win]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download macOS artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: mac-dist
+          path: release-assets
+
+      - name: Download Windows artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: win-dist
+          path: release-assets
+
+      - name: Generate SHA256SUMS.txt
+        working-directory: release-assets
+        run: |
+          sha256sum *.dmg *.exe > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.tag }}"
+          fi
+          VER="${TAG#v}"
+          cat > release-notes.md <<'EOF'
+### Yenilikler
+- **Çözücü & Kısıt Motoru (Faz P0/P1/P2):** 9 MEB okul türü şablonu, 4–10 saatlik atölye blokları, çoklu öğretmen (MTAL Md. 22), karma seçmeli ders havuzları, Katman 1 yasal mazeret koruması, MUS darboğaz analizi ve 6 seviyeli gevşetme merdiveni.
+- **Gerçek Okul Nöbet ve Boşluk Kuralları:** 4 nöbet profili (Dengeli, En Çok Dersli Gün, Boşluklu Nöbet, En Az Dersli Gün), çocuk bırakma/süt izni için nöbet gününde de ilk 1–2 saat koruma, MEB Md. 91 muafiyet/rotasyon, normal günlerde sıfır boşluk önceliği ve 4 güne sıkıştırma.
+- **En Kötü Programlar & Önce / Sonra Karşılaştırma:** En sorunlu öğretmen programlarını tek ekranda listeleme, akıllı düzeltme önerileri ve canlı programı değiştirmeden önce yan yana Eski / Yeni öğretmen programı karşılaştırma penceresi.
+- **Rehberlik & Sınıf Rehber Öğretmeni:** Sınıf rehber öğretmeni atamasıyla haftalık 1 saatlik Rehberlik dersinin otomatik eşleşmesi ve programda belirgin vurgusu.
+- **Esnek Google Form Oluşturucu & Zümre Şube Bölüşümü:** Açılıp kapatılabilir/düzenlenebilir soru blokları, özel ek sorular, zümre şube seçimi, sınıf rehberliği seçimi ve çakışma çözmeli CSV içe aktarım.
+- **Çıktılar:** Adalet & Kalite raporu, Excel (`.xls`), e-Okul CSV ve birleştirilmiş bloklu PDF/yazdırma görünümleri.
+EOF
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber
+          else
+            gh release create "$TAG" release-assets/* \
+              --title "Ders Programı $VER" \
+              --notes-file release-notes.md
+          fi

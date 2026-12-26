@@ -248,7 +248,7 @@ function formOlustur() {
   const tablo = SpreadsheetApp.create(baslik + ' • Yanıtlar');
   form.setDestination(FormApp.DestinationType.SPREADSHEET, tablo.getId());
   console.log('Düzenle ve yayınla • ' + form.getEditUrl());
-  console.log('Öğretmen paylaşım bağlantısı • ' + form.getPublishedUrl());
+  if (typeof form.getPublishedUrl === 'function') console.log('Öğretmen paylaşım bağlantısı • ' + form.getPublishedUrl());
   console.log('Yanıt tablosu • ' + tablo.getUrl());
   return form.getEditUrl();
 }`;
@@ -339,6 +339,11 @@ function formOlustur() {
       if (!o || !id || !kodVal || !adVal || norm(o.ad) !== norm(adVal)) fail('Öğretmen kodu ve adı eşleşmedi.');
       if (ids.has(id)) fail('Aynı öğretmen için iki yanıt var. Geçerli satırı seçip diğerini kaldırın.');
       ids.add(id);
+
+      if (katiMod) {
+        const katiQs = sorular(s.ayarlar.gunler, modVeyaAyar);
+        if (katiQs.some(([n, opts]) => !opts.includes(getIdx(sutunIndeksi(h, [n]))))) fail('Geçersiz veya birden fazla tercih.');
+      }
 
       const k = o.kisitlar || {};
       const yeni = {};
