@@ -62,6 +62,7 @@ const { Store, Solver, Yayin, Secici, Formlar, Rapor, Nobet, Oneri } = ctx;
     { id: 'dAto', ad: 'Atölye' },
     { id: 'dLab', ad: 'Lab' },
     { id: 'dMat', ad: 'Mat' },
+    { id: 'dEdb', ad: 'Edb' },
   ];
   st.derslikler = [{ id: 'r1', ad: 'Atölye 1', tur: 'atolye', kapasite: 32 }];
   st.siniflar = [{ id: 'c1', ad: '11-A', gunUzunluk: [8, 8] }];
@@ -73,7 +74,8 @@ const { Store, Solver, Yayin, Secici, Formlar, Rapor, Nobet, Oneri } = ctx;
   st.dagitim = [
     { id: 'a1', sinifId: 'c1', dersId: 'dAto', ogretmenId: 'o1', ekOgretmenIds: ['o2'], derslikId: 'r1', haftalikSaat: 8, bolunme: '8' },
     { id: 'a2', sinifId: 'c1', dersId: 'dLab', ogretmenId: 'o1', ekOgretmenIds: ['o2'], haftalikSaat: 4, bolunme: '4' },
-    { id: 'a3', sinifId: 'c1', dersId: 'dMat', ogretmenId: 'o3', haftalikSaat: 4, bolunme: '2,2' },
+    { id: 'a3', sinifId: 'c1', dersId: 'dMat', ogretmenId: 'o3', haftalikSaat: 2, bolunme: '2' },
+    { id: 'a4', sinifId: 'c1', dersId: 'dEdb', ogretmenId: 'o3', haftalikSaat: 2, bolunme: '2' },
   ];
   Store.set(st);
   const res = Solver.coz(st, { kurmaMs: 1500, iyilestirmeMs: 500 });
@@ -99,7 +101,7 @@ const { Store, Solver, Yayin, Secici, Formlar, Rapor, Nobet, Oneri } = ctx;
   st.ayarlar.gunler = ['Pzt', 'Sal'];
   st.ayarlar.minGunlukSaat = 4;
   st.ayarlar.maxGunlukSaat = 4;
-  st.dersler = [{ id: 'd1', ad: 'Seçmeli Almanca' }, { id: 'd2', ad: 'Mat' }, { id: 'd3', ad: 'Edb' }];
+  st.dersler = [{ id: 'd1', ad: 'Seçmeli Almanca' }, { id: 'd2', ad: 'Mat' }, { id: 'd3', ad: 'Edb' }, { id: 'd4', ad: 'Tar' }];
   st.derslikler = [{ id: 'r1', ad: 'Dil Sınıfı' }];
   st.siniflar = [
     { id: 'c1', ad: '11-A', gunUzunluk: [4, 4] },
@@ -109,12 +111,15 @@ const { Store, Solver, Yayin, Secici, Formlar, Rapor, Nobet, Oneri } = ctx;
     { id: 'o1', ad: 'Almancacı', kisitlar: {} },
     { id: 'o2', ad: 'Matçı 1', kisitlar: {} },
     { id: 'o3', ad: 'Matçı 2', kisitlar: {} },
+    { id: 'o4', ad: 'Tarihçi', kisitlar: {} },
   ];
   st.dagitim = [
     { id: 'a1', sinifId: 'c1', dersId: 'd1', ogretmenId: 'o1', derslikId: 'r1', haftalikSaat: 2, havuzId: 'ALM' },
     { id: 'a2', sinifId: 'c2', dersId: 'd1', ogretmenId: 'o1', derslikId: 'r1', haftalikSaat: 2, havuzId: 'ALM' },
-    { id: 'a3', sinifId: 'c1', dersId: 'd2', ogretmenId: 'o2', haftalikSaat: 6 },
-    { id: 'a4', sinifId: 'c2', dersId: 'd3', ogretmenId: 'o3', haftalikSaat: 6 },
+    { id: 'a3', sinifId: 'c1', dersId: 'd2', ogretmenId: 'o2', haftalikSaat: 4 },
+    { id: 'a4', sinifId: 'c2', dersId: 'd3', ogretmenId: 'o3', haftalikSaat: 4 },
+    { id: 'a5', sinifId: 'c1', dersId: 'd4', ogretmenId: 'o4', haftalikSaat: 2 },
+    { id: 'a6', sinifId: 'c2', dersId: 'd4', ogretmenId: 'o4', haftalikSaat: 2 },
   ];
   Store.set(st);
   const res = Solver.coz(st, { kurmaMs: 1000, iyilestirmeMs: 400 });
@@ -190,14 +195,15 @@ const { Store, Solver, Yayin, Secici, Formlar, Rapor, Nobet, Oneri } = ctx;
   st.ayarlar.gunler = ['Pzt', 'Sal'];
   st.ayarlar.minGunlukSaat = 3;
   st.ayarlar.maxGunlukSaat = 3;
-  st.dersler = [{ id: 'dMat', ad: 'Matematik' }, { id: 'dReh', ad: 'Rehberlik' }];
+  st.dersler = [{ id: 'dMat', ad: 'Matematik' }, { id: 'dFiz', ad: 'Fizik' }, { id: 'dReh', ad: 'Rehberlik' }];
   st.siniflar = [{ id: 'c1', ad: '9-A', rehberOgretmenId: 'o1', gunUzunluk: [3, 3] }];
   st.ogretmenler = [
     { id: 'o1', ad: 'Rehber Hoca', brans: 'Matematik', kisitlar: {} },
     { id: 'o2', ad: 'Diğer Hoca', brans: 'Matematik', kisitlar: {} },
   ];
   st.dagitim = [
-    { id: 'a1', sinifId: 'c1', dersId: 'dMat', ogretmenId: 'o2', haftalikSaat: 5, bolunme: '2,2,1' },
+    { id: 'a1', sinifId: 'c1', dersId: 'dMat', ogretmenId: 'o2', haftalikSaat: 3, bolunme: '2,1' },
+    { id: 'a3', sinifId: 'c1', dersId: 'dFiz', ogretmenId: 'o2', haftalikSaat: 2, bolunme: '2' },
     { id: 'a2', sinifId: 'c1', dersId: 'dReh', ogretmenId: 'o2', haftalikSaat: 1 }, // yanlis ogretmen!
   ];
   const d1 = Solver.dogrula(st);
