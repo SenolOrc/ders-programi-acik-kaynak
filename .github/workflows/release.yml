@@ -106,15 +106,15 @@ jobs:
             TAG="${{ github.event.inputs.tag }}"
           fi
           VER="${TAG#v}"
-          cat > release-notes.md <<'EOF'
-### Yenilikler
-- **Çözücü & Kısıt Motoru (Faz P0/P1/P2):** 9 MEB okul türü şablonu, 4–10 saatlik atölye blokları, çoklu öğretmen (MTAL Md. 22), karma seçmeli ders havuzları, Katman 1 yasal mazeret koruması, MUS darboğaz analizi ve 6 seviyeli gevşetme merdiveni.
-- **Gerçek Okul Nöbet ve Boşluk Kuralları:** 4 nöbet profili (Dengeli, En Çok Dersli Gün, Boşluklu Nöbet, En Az Dersli Gün), çocuk bırakma/süt izni için nöbet gününde de ilk 1–2 saat koruma, MEB Md. 91 muafiyet/rotasyon, normal günlerde sıfır boşluk önceliği ve 4 güne sıkıştırma.
-- **En Kötü Programlar & Önce / Sonra Karşılaştırma:** En sorunlu öğretmen programlarını tek ekranda listeleme, akıllı düzeltme önerileri ve canlı programı değiştirmeden önce yan yana Eski / Yeni öğretmen programı karşılaştırma penceresi.
-- **Rehberlik & Sınıf Rehber Öğretmeni:** Sınıf rehber öğretmeni atamasıyla haftalık 1 saatlik Rehberlik dersinin otomatik eşleşmesi ve programda belirgin vurgusu.
-- **Esnek Google Form Oluşturucu & Zümre Şube Bölüşümü:** Açılıp kapatılabilir/düzenlenebilir soru blokları, özel ek sorular, zümre şube seçimi, sınıf rehberliği seçimi ve çakışma çözmeli CSV içe aktarım.
-- **Çıktılar:** Adalet & Kalite raporu, Excel (`.xls`), e-Okul CSV ve birleştirilmiş bloklu PDF/yazdırma görünümleri.
-EOF
+          printf '%s\n' \
+            '### Yenilikler' \
+            '- **Çözücü & Kısıt Motoru (Faz P0/P1/P2):** 9 MEB okul türü şablonu, 4-10 saatlik atölye blokları, çoklu öğretmen (MTAL Md. 22), karma seçmeli ders havuzları, Katman 1 yasal mazeret koruması, MUS darboğaz analizi ve 6 seviyeli gevşetme merdiveni.' \
+            '- **Gerçek Okul Nöbet ve Boşluk Kuralları:** 4 nöbet profili (Dengeli, En Çok Dersli Gün, Boşluklu Nöbet, En Az Dersli Gün), çocuk bırakma/süt izni için nöbet gününde de ilk 1-2 saat koruma, MEB Md. 91 muafiyet/rotasyon, normal günlerde sıfır boşluk önceliği ve 4 güne sıkıştırma.' \
+            '- **En Kötü Programlar & Önce / Sonra Karşılaştırma:** En sorunlu öğretmen programlarını tek ekranda listeleme, akıllı düzeltme önerileri ve canlı programı değiştirmeden önce yan yana Eski / Yeni öğretmen programı karşılaştırma penceresi.' \
+            '- **Rehberlik & Sınıf Rehber Öğretmeni:** Sınıf rehber öğretmeni atamasıyla haftalık 1 saatlik Rehberlik dersinin otomatik eşleşmesi ve programda belirgin vurgusu.' \
+            '- **Esnek Google Form Oluşturucu & Zümre Şube Bölüşümü:** Açılıp kapatılabilir/düzenlenebilir soru blokları, özel ek sorular, zümre şube seçimi, sınıf rehberliği seçimi ve çakışma çözmeli CSV içe aktarım.' \
+            '- **Çıktılar:** Adalet & Kalite raporu, Excel (.xls), e-Okul CSV ve birleştirilmiş bloklu PDF/yazdırma görünümleri.' \
+            > release-notes.md
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" release-assets/* --clobber
           else
