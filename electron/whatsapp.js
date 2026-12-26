@@ -46,8 +46,19 @@ async function openSession(statusCb) {
       partition: PARTITION,
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
     },
+  });
+
+  // WhatsApp Web dışındaki adreslere yönlendirmeyi engelle
+  waWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  waWin.webContents.on('will-navigate', (event, targetUrl) => {
+    try {
+      const u = new URL(targetUrl);
+      if (u.origin !== WA_URL) event.preventDefault();
+    } catch (_) {
+      event.preventDefault();
+    }
   });
 
   // WhatsApp Web bazı user-agent'larda "desteklenmiyor" diyebiliyor
@@ -78,6 +89,7 @@ async function status() {
 }
 
 async function logout() {
+  if (busy) return { ok: false, error: 'Gönderim sürerken oturum kapatılamaz.' };
   try {
     const ses = session.fromPartition(PARTITION);
     await ses.clearStorageData();
@@ -101,11 +113,20 @@ function cancel() {
 /** Türkiye numaralarını uluslararası biçime çevirir. */
 const normalizePhone = require('./telefon');
 
+/** İptal isteğine anında tepki veren bekleme. */
+async function sleepCancelable(ms) {
+  const end = Date.now() + ms;
+  while (Date.now() < end && !cancelRequested) {
+    await sleep(Math.min(250, Math.max(0, end - Date.now())));
+  }
+}
+
 /** Sayfada bir koşul sağlanana kadar bekler. */
 async function waitFor(expr, timeoutMs, stepMs) {
   const t0 = Date.now();
   const step = stepMs || 400;
   while (Date.now() - t0 < (timeoutMs || 30000)) {
+    if (cancelRequested) return false;
     if (!isAlive()) throw new Error('WhatsApp penceresi kapatıldı.');
     let val = false;
     try {
@@ -241,6 +262,10 @@ async function sendBatch(payload, progressCb) {
         await waWin.loadURL(url);
 
         const ready = await waitFor(SEL_COMPOSER, 45000);
+        if (cancelRequested) {
+          log(progressCb, 'warn', 'Gönderim kullanıcı tarafından durduruldu.');
+          break;
+        }
         if (!ready) {
           const invalid = await waWin.webContents.executeJavaScript('(function(){try{return ' + SEL_INVALID + '}catch(e){return false}})()', true).catch(() => false);
           throw new Error(invalid ? 'Numara WhatsApp\'ta kayıtlı değil.' : 'Sohbet penceresi açılamadı (zaman aşımı).');
@@ -270,6 +295,10 @@ async function sendBatch(payload, progressCb) {
             'document.querySelector(\'div[role="textbox"][data-tab="10"]\') || ' +
             'Array.from(document.querySelectorAll("span[data-icon]")).some(function(s){return s.getAttribute("data-icon")==="send"||s.getAttribute("data-icon")==="wds-ic-send-filled"})',
             25000);
+          if (cancelRequested) {
+            log(progressCb, 'warn', 'Gönderim kullanıcı tarafından durduruldu.');
+            break;
+          }
           if (!prev) throw new Error('Dosya önizlemesi açılmadı.');
           await sleep(900);
           await pressEnter();
@@ -284,7 +313,7 @@ async function sendBatch(payload, progressCb) {
         log(progressCb, 'error', r.name + ' → HATA: ' + msg, base);
       }
 
-      if (i < recipients.length - 1) await sleep(delayMs);
+      if (i < recipients.length - 1) await sleepCancelable(delayMs);
     }
   } finally {
     busy = false;

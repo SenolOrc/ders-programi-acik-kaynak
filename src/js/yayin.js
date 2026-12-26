@@ -35,24 +35,35 @@
             errors.push(loc+' • Dağıtım değişti. Yeniden oluşturun.');continue;
           }
           diller.add(l.ad);
-          const k=o.kisitlar||{};
-          if(k.kapaliGunler?.includes(d)||(k.bosGunIstegi===d&&k.bosGunKesin!==false)||
-             k.kapaliSaatler?.some(v=>v[0]===d&&v[1]===h))errors.push(loc+' • '+o.ad+' uygun değil.');
+          const tumOgrIds=[...new Set([o.id,...(a.ekOgretmenIds||[])])];
+          for(const oid of tumOgrIds){
+            const ogr=O.get(oid), k=ogr?.kisitlar||{};
+            if(!ogr) { errors.push(loc+' • Ek öğretmen bulunamadı.'); continue; }
+            if(k.kapaliGunler?.includes(d)||(k.bosGunIstegi===d&&k.bosGunKesin!==false)||
+               k.kapaliSaatler?.some(v=>v[0]===d&&v[1]===h))errors.push(loc+' • '+ogr.ad+' uygun değil.');
+          }
           if(h+1<(l.enErkenSaat||1)||h+1>(l.enGecSaat||12))errors.push(loc+' • Ders saat sınırı aşıldı.');
           const bas=dk(z[h].bas),bit=bas+A.dersSuresi;
           if(bit>1440||(h&&bas<=dk(z[h-1].bas)))errors.push(loc+' • Zil saati ertesi güne geçti.');
-          for(const key of ['o'+o.id,...(x.derslikId?['r'+x.derslikId]:[])]){
+          const havuz=(a.havuzId||'').trim();
+          for(const key of [...tumOgrIds.map(oid=>'o'+oid),...(x.derslikId?['r'+x.derslikId]:[])]){
             const id=key+'|'+d;
             const r=times.get(id)||[];
-            for(const b of r){
-              const gecis=key[0]==='o'&&A.ogretimSekli==='ikili'&&b.grup!==(c.grup||'sabah')?A.gecisDakika||0:0;
-              if(bas<b.bit+gecis&&b.bas<bit+gecis)errors.push(loc+' • '+(key[0]==='o'?o.ad:'Derslik')+' çakışması • '+b.loc);
+            const ortakHavuz=havuz && r.some(b=>b.havuz===havuz && b.bas===bas);
+            if(!ortakHavuz){
+              for(const b of r){
+                const gecis=key[0]==='o'&&A.ogretimSekli==='ikili'&&b.grup!==(c.grup||'sabah')?A.gecisDakika||0:0;
+                if(bas<b.bit+gecis&&b.bas<bit+gecis)errors.push(loc+' • '+(key[0]==='o'?(O.get(key.slice(1))?.ad||o.ad):'Derslik')+' çakışması • '+b.loc);
+              }
+              r.push({bas,bit,grup:c.grup||'sabah',loc,havuz});times.set(id,r);
+              if(key[0]==='o'){
+                const ogrObj=O.get(key.slice(1)), okK=ogrObj?.kisitlar||{};
+                if(okK.maxGunlukSaat&&r.length>okK.maxGunlukSaat)errors.push(loc+' • '+ogrObj.ad+' günlük sınırı aştı.');
+              }
             }
-            r.push({bas,bit,grup:c.grup||'sabah',loc});times.set(id,r);
-            if(key[0]==='o'&&k.maxGunlukSaat&&r.length>k.maxGunlukSaat)errors.push(loc+' • '+o.ad+' günlük sınırı aştı.');
           }
-          if(a.havuzId){
-            const key=a.havuzId.trim()+'|'+d+'|'+bas;
+          if(havuz){
+            const key=havuz+'|'+d+'|'+bas;
             pools.set(key,(pools.get(key)||0)+1);
           }
           counts.set(a.id,(counts.get(a.id)||0)+1);
@@ -60,7 +71,8 @@
           if(row[h-1]?.dagitimId===a.id)b[b.length-1]++;
           else {b.push(1);const k=a.id+'|'+d;daily.set(k,(daily.get(k)||0)+1);}
           blocks.set(a.id,b);
-          if(h>1&&row[h-1]?.dersId===l.id&&row[h-2]?.dersId===l.id)errors.push(loc+' • Üç ardışık ders.');
+          const azamiBlok=Math.max(2,...Solver.parcala(+a.haftalikSaat,a.bolunme,G.length));
+          if(azamiBlok<=2 && h>1&&row[h-1]?.dersId===l.id&&row[h-2]?.dersId===l.id)errors.push(loc+' • Üç ardışık ders.');
         }
       }
       if(c.ad.startsWith('Hazırlık')&&diller.has('Almanca')&&diller.has('İngilizce'))errors.push(c.ad+' • Hazırlık dilini kontrol edin.');

@@ -10,12 +10,27 @@
     const s = Store.get(), a = s.ayarlar;
     const yenile = UI.yenileyici(kap, V.ayarlar);
 
-    const genel = el('div', { class: 'satir' },
-      alan('Okul Adı', girdi('text', s.meta.okulAdi, v => Store.guncelle(d => { d.meta.okulAdi = v; })), null, 'g3'),
-      alan('Eğitim-Öğretim Yılı', girdi('text', s.meta.egitimYili, v => Store.guncelle(d => { d.meta.egitimYili = v; })), null, 'g1'),
-      alan('Dönem', secim([{ deger: '1. Dönem', ad: '1. Dönem' }, { deger: '2. Dönem', ad: '2. Dönem' }],
-        s.meta.donem, v => Store.guncelle(d => { d.meta.donem = v; })), null, 'g1'),
-    );
+    const genel = el('div', {},
+      el('div', { class: 'satir' },
+        alan('Okul Adı', girdi('text', s.meta.okulAdi, v => Store.guncelle(d => { d.meta.okulAdi = v; })), null, 'g3'),
+        alan('Eğitim-Öğretim Yılı', girdi('text', s.meta.egitimYili, v => Store.guncelle(d => { d.meta.egitimYili = v; })), null, 'g1'),
+        alan('Dönem', secim([{ deger: '1. Dönem', ad: '1. Dönem' }, { deger: '2. Dönem', ad: '2. Dönem' }],
+          s.meta.donem, v => Store.guncelle(d => { d.meta.donem = v; })), null, 'g1'),
+      ),
+      el('div', { class: 'satir', style: { alignItems: 'flex-end' } },
+        alan('Lise / Okul Türü', secim(Store.OKUL_TURLERI.map(t => ({ deger: t.id, ad: t.ad })),
+          a.okulTuru || 'anadolu', v => { Store.guncelle(d => { d.ayarlar.okulTuru = v; }); yenile(); }),
+          'MEB haftalık ders çizelgeleri, MTAL grup bölme ve blok kuralları bu türe göre uyarlanır.', 'g3'),
+        el('div', { class: 'alan g2' },
+          el('button', {
+            class: 'btn ana', onclick: () => {
+              let n = 0;
+              Store.guncelle(st => { n = Store.mebSablonuYukle(st, st.ayarlar.okulTuru || 'anadolu'); });
+              bildir(n ? (n + ' MEB çizelge şablonu, ders ve derslik yüklendi.') : 'Okul türü ayarları güncellendi (şablonlar zaten yüklü).', 'iyi');
+              yenile();
+            }
+          }, '📋 Seçili Türün MEB Şablonunu Yükle')),
+      ));
 
     const zaman = el('div', {},
       el('div', { class: 'satir' },
@@ -41,6 +56,14 @@
       el('div', { class: 'satir' },
         alan('Günlük EN AZ ders saati', girdi('number', a.minGunlukSaat, v => { if ((v??6)>a.maxGunlukSaat){bildir('Alt sınır üst sınırı aşamaz.','hata');return false;} Store.guncelle(d => { d.ayarlar.minGunlukSaat = v ?? 6; }); }, { min: 1, max: 12 }), null, 'g1'),
         alan('Günlük EN ÇOK ders saati', girdi('number', a.maxGunlukSaat, v => { if ((v??10)<a.minGunlukSaat){bildir('Üst sınır alt sınırdan küçük olamaz.','hata');return false;} Store.guncelle(d => { d.ayarlar.maxGunlukSaat = v ?? 10; }); }, { min: 1, max: 12 }), null, 'g1'),
+        alan('Blok Sınır Korumaları',
+          el('div', { style: { display: 'flex', flexDirection: 'column', gap: '4px', paddingTop: '4px' } },
+            onayKutu('Blok dersler öğle arasını bölmesin', !!a.ogleBlokKilidi,
+              v => Store.guncelle(d => { d.ayarlar.ogleBlokKilidi = v; })),
+            onayKutu('Cuma namazı saatinde blok kırılmasın (Cuma ' + ((a.cumaNamazi?.saat || 4)) + '. dersten sonra)',
+              !!(a.cumaNamazi && a.cumaNamazi.aktif),
+              v => Store.guncelle(d => { d.ayarlar.cumaNamazi = Object.assign({ aktif: false, gun: 4, saat: 4 }, d.ayarlar.cumaNamazi, { aktif: v }); }))),
+          '2–4 saatlik blokların öğle veya cuma arasına bölünmesini engeller.', 'g2'),
       ),
     );
 
@@ -119,7 +142,10 @@
       el('td', { class: 'sag' }, el('button', {
         class: 'btn kirmizi kucuk', onclick: () => {
           if (s.dagitim.some(x => x.dersId === d.id)) return bildir('Bu ders dağıtımda kullanılıyor, önce oradan kaldırın.', 'hata');
-          Store.guncelle(st => { st.dersler.splice(i, 1); }); yenile();
+          Store.guncelle(st => {
+            st.dersler.splice(i, 1);
+            (st.cizelgeler || []).forEach(z => { z.dersler = (z.dersler || []).filter(x => x.dersId !== d.id); });
+          }); yenile();
         }
       }, 'Sil')),
     ));
@@ -204,13 +230,18 @@
 
     const satirlar = s.derslikler.map((d, i) => el('tr', {},
       el('td', {}, girdi('text', d.ad, v => Store.guncelle(st => { st.derslikler[i].ad = v; }))),
-      el('td', {}, girdi('text', d.aciklama || '', v => Store.guncelle(st => { st.derslikler[i].aciklama = v; }), { placeholder: 'örn. 2. kat, 24 kişilik' })),
+      el('td', {}, secim(Store.DERSLIK_TURLERI.map(t => ({ deger: t.id, ad: t.ad })), d.tur || 'normal',
+        v => Store.guncelle(st => { st.derslikler[i].tur = v; }))),
+      el('td', { class: 'orta' }, girdi('number', d.kapasite || '',
+        v => Store.guncelle(st => { st.derslikler[i].kapasite = v || null; }), { min: 1, max: 200, placeholder: '—', style: 'width:68px;text-align:center' })),
+      el('td', {}, girdi('text', d.aciklama || '', v => Store.guncelle(st => { st.derslikler[i].aciklama = v; }), { placeholder: 'örn. 2. kat' })),
       el('td', { class: 'orta' }, String(s.dagitim.filter(x => x.derslikId === d.id).length) + ' derste'),
       el('td', { class: 'sag' }, el('button', {
         class: 'btn kirmizi kucuk', onclick: () => {
           Store.guncelle(st => {
             st.derslikler.splice(i, 1);
             st.dagitim.forEach(a => { if (a.derslikId === d.id) a.derslikId = null; });
+            (st.cizelgeler || []).forEach(z => { (z.dersler || []).forEach(x => { if (x.derslikId === d.id) x.derslikId = null; }); });
           });
           yenile();
         }
@@ -223,11 +254,11 @@
 
     kap.appendChild(kart('Özel Derslikler (' + s.derslikler.length + ')',
       s.derslikler.length
-        ? tablo(['Derslik Adı', 'Açıklama', { ad: 'Kullanım', sinif: 'orta', genislik: '110px' }, { ad: '', genislik: '60px' }], satirlar)
+        ? tablo(['Derslik Adı', { ad: 'Mekân Türü', genislik: '175px' }, { ad: 'Kapasite', sinif: 'orta', genislik: '85px' }, 'Açıklama', { ad: 'Kullanım', sinif: 'orta', genislik: '100px' }, { ad: '', genislik: '60px' }], satirlar)
         : bosDurum('Özel derslik tanımlanmadı.'),
       [el('button', {
         class: 'btn ana', onclick: () => {
-          Store.guncelle(st => { st.derslikler.push({ id: Store.uid('drs'), ad: 'Yeni Derslik', aciklama: '' }); });
+          Store.guncelle(st => { st.derslikler.push({ id: Store.uid('drs'), ad: 'Yeni Derslik', tur: 'normal', kapasite: 30, aciklama: '' }); });
           yenile();
         }
       }, '+ Derslik Ekle')], true));
@@ -263,7 +294,15 @@
             } else uygula();
           })),
         el('td', {}, secim([{ deger: '', ad: '— seçilmedi —' }].concat(s.ogretmenler.map(o => ({ deger: o.id, ad: o.ad }))),
-          c.rehberOgretmenId || '', v => Store.guncelle(st => { st.siniflar[i].rehberOgretmenId = v || null; }))),
+          c.rehberOgretmenId || '', v => {
+            let eslesti = 0;
+            Store.guncelle(st => {
+              st.siniflar[i].rehberOgretmenId = v || null;
+              if (v) eslesti = Store.rehberOgretmenEsitle(st, c.id, false);
+            });
+            if (v && eslesti) bildir(c.ad + ': rehber öğretmen atandı ve Rehberlik dersi güncellendi.', 'iyi');
+            yenile();
+          })),
         s.ayarlar.ogretimSekli === 'ikili'
           ? el('td', {}, secim([{ deger: 'sabah', ad: 'Sabah' }, { deger: 'ogle', ad: 'Öğle' }],
               c.grup || 'sabah', v => Store.guncelle(st => { st.siniflar[i].grup = v; })))
@@ -349,7 +388,15 @@
 
     kap.appendChild(kart('Sınıflar (' + s.siniflar.length + ')',
       s.siniflar.length ? tablo(basliklar, satirlar) : bosDurum('Henüz sınıf eklenmedi.'),
-      [el('button', { class: 'btn', onclick: topluEkle }, '⚡ Toplu Ekle'),
+      [el('button', {
+        class: 'btn', onclick: () => {
+          let n = 0;
+          Store.guncelle(st => { n = Store.rehberOgretmenEsitle(st, null, true); });
+          bildir(n ? (n + ' sınıfın 1 saatlik Rehberlik dersi rehber öğretmeniyle eşitlendi.') : 'Tüm rehber öğretmen atamaları zaten uyumlu.', 'iyi');
+          yenile();
+        }
+      }, '🧭 Rehberlik Derslerini Eşitle'),
+       el('button', { class: 'btn', onclick: topluEkle }, '⚡ Toplu Ekle'),
        el('button', {
          class: 'btn ana', onclick: () => {
            Store.guncelle(st => { st.siniflar.push({ id: Store.uid('sinif'), ad: 'Yeni Sınıf', rehberOgretmenId: null, grup: 'sabah', gunUzunluk: null }); });

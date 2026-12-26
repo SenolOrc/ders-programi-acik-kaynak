@@ -22,6 +22,7 @@
         guncelleme: new Date().toISOString(),
       },
       ayarlar: {
+        okulTuru: 'anadolu',
         gunler: GUNLER_5.slice(),
         dersSuresi: 40,
         teneffus: 10, gecisDakika: 0,
@@ -30,6 +31,8 @@
         maxGunlukSaat: 10,
         ogleArasiSonrasi: 5,       // 5. dersten sonra öğle arası (0 = yok)
         ogleArasiDakika: 40,
+        ogleBlokKilidi: false,     // blok derslerin öğle arasını bölmesini engelle
+        cumaNamazi: { aktif: false, gun: 4, saat: 4 },
         ogretimSekli: 'normal',    // 'normal' | 'ikili'
         ikili: {
           sabahDers: 7, sabahBaslangic: '07:30',
@@ -49,6 +52,9 @@
         gunBasinaKisi: 4,
         atama: {},                 // ogretmenId -> { gun, yerId }
         programaYaz: true,
+        otomatikKural: 'enAz',     // 'enAz' | 'enCok'
+        maxDersGunu: null,         // nöbet gününde önerilen en çok ders (opsiyonel)
+        rotasyon: [],              // aylık / dönemlik nöbet yeri rotasyonu
       },
       wa: {
         sablon: 'Sayın {ad},\n\n{yil} {donem} ders programınız ektedir.\nNöbet günü: {nobet}\n\nİyi çalışmalar dileriz.\n{okul}',
@@ -75,6 +81,211 @@
   }
 
   /* ---------------- Varsayılan ders listeleri ---------------- */
+
+  const OKUL_TURLERI = [
+    { id: 'anadolu', ad: 'Anadolu Lisesi (40 saat)' },
+    { id: 'fen', ad: 'Fen Lisesi (40 saat • yoğun lab)' },
+    { id: 'sosyal', ad: 'Sosyal Bilimler Lisesi (Hazırlık + 40 saat)' },
+    { id: 'mtal', ad: 'Mesleki ve Teknik Anadolu Lisesi (MTAL • atölye + İBE)' },
+    { id: 'mesem', ad: 'Mesleki Eğitim Merkezi (MESEM • 1 gün okul)' },
+    { id: 'aihl', ad: 'Anadolu İmam Hatip Lisesi (AİHL • 40 saat)' },
+    { id: 'guzel_sanatlar', ad: 'Güzel Sanatlar Lisesi (40 saat • bireysel oda)' },
+    { id: 'spor', ad: 'Spor Lisesi (40 saat • salon/saha)' },
+    { id: 'ozel_cpal', ad: 'Özel Lise / ÇPAL (35–45 saat esnek)' },
+  ];
+
+  const DERSLIK_TURLERI = [
+    { id: 'normal', ad: 'Genel / Özel Derslik' },
+    { id: 'lab', ad: 'Fen Laboratuvarı' },
+    { id: 'atolye', ad: 'Meslek Atölyesi' },
+    { id: 'bilisim', ad: 'Bilişim Sınıfı' },
+    { id: 'spor', ad: 'Spor Salonu / Saha' },
+    { id: 'muzik', ad: 'Müzik / Bireysel Çalışma Odası' },
+    { id: 'mescit', ad: 'Uygulama Mescidi' },
+  ];
+
+  const MEB_SABLONLARI = {
+    anadolu: {
+      minGunlukSaat: 8, maxGunlukSaat: 8, ogleArasiSonrasi: 4, ogleBlokKilidi: true,
+      derslikler: [{ ad: 'Spor Salonu', tur: 'spor', kapasite: 40 }, { ad: 'Bilişim Lab', tur: 'bilisim', kapasite: 32 }],
+      cizelgeler: [
+        { ad: 'Anadolu 9-10. Sınıf (40 saat)', dersler: [
+          ['Türk Dili ve Edebiyatı', 5], ['Matematik', 6], ['İngilizce', 4], ['İkinci Yabancı Dil', 2],
+          ['Fizik', 2], ['Kimya', 2], ['Biyoloji', 2], ['Tarih', 2], ['Coğrafya', 2],
+          ['Din Kültürü', 2], ['Beden Eğitimi', 2, null, 'Spor Salonu'], ['Görsel Sanatlar / Müzik', 2],
+          ['Bilişim Teknolojileri', 2, null, 'Bilişim Lab'], ['Seçmeli Ders', 4], ['Rehberlik', 1],
+        ]},
+      ],
+    },
+    fen: {
+      minGunlukSaat: 8, maxGunlukSaat: 8, ogleArasiSonrasi: 4, ogleBlokKilidi: true,
+      derslikler: [
+        { ad: 'Fizik Lab', tur: 'lab', kapasite: 30 }, { ad: 'Kimya Lab', tur: 'lab', kapasite: 30 },
+        { ad: 'Biyoloji Lab', tur: 'lab', kapasite: 30 }, { ad: 'Spor Salonu', tur: 'spor', kapasite: 40 },
+      ],
+      cizelgeler: [
+        { ad: 'Fen Lisesi 9-10. Sınıf (40 saat)', dersler: [
+          ['Türk Dili ve Edebiyatı', 5], ['Matematik', 6], ['İngilizce', 4], ['İkinci Yabancı Dil', 2],
+          ['Fizik', 4, '2,2', 'Fizik Lab'], ['Kimya', 4, '2,2', 'Kimya Lab'], ['Biyoloji', 4, '2,2', 'Biyoloji Lab'],
+          ['Tarih', 2], ['Coğrafya', 2], ['Din Kültürü', 2], ['Beden Eğitimi', 2, null, 'Spor Salonu'],
+          ['Bilgisayar Bilimi', 2], ['Rehberlik', 1],
+        ]},
+      ],
+    },
+    mtal: {
+      minGunlukSaat: 8, maxGunlukSaat: 10, ogleArasiSonrasi: 4, ogleBlokKilidi: true,
+      derslikler: [
+        { ad: 'Atölye 1', tur: 'atolye', kapasite: 32 }, { ad: 'Atölye 2', tur: 'atolye', kapasite: 32 },
+        { ad: 'Bilişim Atölyesi', tur: 'bilisim', kapasite: 32 },
+      ],
+      cizelgeler: [
+        { ad: 'MTAL 10-11. Sınıf (40 saat • Atölye Bloklu)', dersler: [
+          ['Türk Dili ve Edebiyatı', 5], ['Matematik', 4], ['İngilizce', 2], ['Tarih', 2], ['Din Kültürü', 2],
+          ['Beden Eğitimi', 2], ['Atölye Uygulama', 8, '8', 'Atölye 1'], ['Meslek Dersi (Teorik)', 6, '3,3', 'Atölye 2'],
+          ['Alan Laboratuvarı', 6, '6', 'Bilişim Atölyesi'], ['Seçmeli Meslek', 2], ['Rehberlik', 1],
+        ]},
+        { ad: 'MTAL 12. Sınıf (2 Gün Okul • 16 saat + 3 Gün İBE)', dersler: [
+          ['Türk Dili ve Edebiyatı', 5], ['İnkılap Tarihi', 2], ['Din Kültürü', 2],
+          ['İngilizce', 2], ['Mesleki Yabancı Dil', 2], ['Seçmeli Ders', 3],
+        ]},
+      ],
+    },
+    mesem: {
+      minGunlukSaat: 8, maxGunlukSaat: 10, ogleArasiSonrasi: 4, ogleBlokKilidi: true,
+      derslikler: [{ ad: 'Uygulama Atölyesi', tur: 'atolye', kapasite: 30 }],
+      cizelgeler: [
+        { ad: 'MESEM 1 Gün Okul (8 saat)', dersler: [
+          ['Türk Dili ve Edebiyatı', 2], ['Matematik', 2], ['Meslek Dersi', 4, '4', 'Uygulama Atölyesi'],
+        ]},
+      ],
+    },
+    aihl: {
+      minGunlukSaat: 8, maxGunlukSaat: 8, ogleArasiSonrasi: 4, ogleBlokKilidi: true,
+      cumaNamazi: { aktif: true, gun: 4, saat: 4 },
+      derslikler: [{ ad: 'Uygulama Mescidi', tur: 'mescit', kapasite: 40 }, { ad: 'Spor Salonu', tur: 'spor', kapasite: 40 }],
+      cizelgeler: [
+        { ad: 'AİHL 9-10. Sınıf (40 saat)', dersler: [
+          ['Türk Dili ve Edebiyatı', 5], ['Matematik', 6], ['İngilizce', 4],
+          ['Kur\'an-ı Kerim', 4, '2,2', 'Uygulama Mescidi'], ['Arapça', 4], ['Temel Dini Bilgiler / Siyer', 2],
+          ['Fıkıh / Hadis', 2], ['Fizik', 2], ['Kimya', 2], ['Biyoloji', 2],
+          ['Tarih', 2], ['Coğrafya', 2], ['Beden Eğitimi', 2, null, 'Spor Salonu'], ['Rehberlik', 1],
+        ]},
+      ],
+    },
+    sosyal: {
+      minGunlukSaat: 8, maxGunlukSaat: 8, ogleArasiSonrasi: 4, ogleBlokKilidi: true,
+      derslikler: [{ ad: 'Seminer Salonu', tur: 'normal', kapasite: 35 }],
+      cizelgeler: [
+        { ad: 'Sosyal Bilimler Hazırlık (40 saat)', dersler: [
+          ['İngilizce', 20], ['Türk Dili ve Edebiyatı', 4], ['İkinci Yabancı Dil', 4],
+          ['Matematik', 4], ['Bilişim Teknolojileri', 2], ['Beden Eğitimi', 2],
+          ['Müzik / Görsel Sanatlar', 2], ['Seminer / Proje', 2, '2', 'Seminer Salonu'],
+        ]},
+      ],
+    },
+    guzel_sanatlar: {
+      minGunlukSaat: 8, maxGunlukSaat: 8, ogleArasiSonrasi: 4, ogleBlokKilidi: true,
+      derslikler: [
+        { ad: 'Müzik Odası 1', tur: 'muzik', kapasite: 4 }, { ad: 'Müzik Odası 2', tur: 'muzik', kapasite: 4 },
+        { ad: 'Resim Atölyesi', tur: 'atolye', kapasite: 20 },
+      ],
+      cizelgeler: [
+        { ad: 'Güzel Sanatlar 9-10. Sınıf (40 saat)', dersler: [
+          ['Türk Dili ve Edebiyatı', 5], ['Matematik', 4], ['İngilizce', 4], ['Tarih', 2], ['Coğrafya', 2],
+          ['Din Kültürü', 2], ['Beden Eğitimi', 2], ['Bireysel Çalgı / Piyano', 4, '2,2', 'Müzik Odası 1'],
+          ['Atölye / Resim', 8, '4,4', 'Resim Atölyesi'], ['Müzik Teorisi', 4], ['Seçmeli Sanat', 2], ['Rehberlik', 1],
+        ]},
+      ],
+    },
+    spor: {
+      minGunlukSaat: 8, maxGunlukSaat: 8, ogleArasiSonrasi: 4, ogleBlokKilidi: true,
+      derslikler: [{ ad: 'Ana Spor Salonu', tur: 'spor', kapasite: 40 }, { ad: 'Açık Saha', tur: 'spor', kapasite: 40 }],
+      cizelgeler: [
+        { ad: 'Spor Lisesi 9-10. Sınıf (40 saat)', dersler: [
+          ['Türk Dili ve Edebiyatı', 5], ['Matematik', 4], ['İngilizce', 4], ['Tarih', 2], ['Coğrafya', 2],
+          ['Din Kültürü', 2], ['Biyoloji / Spor Anatomisi', 4], ['Takım Sporları', 6, '3,3', 'Ana Spor Salonu'],
+          ['Bireysel Sporlar / Atletizm', 6, '3,3', 'Açık Saha'], ['Antrenman Bilimi', 4], ['Rehberlik', 1],
+        ]},
+      ],
+    },
+    ozel_cpal: {
+      minGunlukSaat: 7, maxGunlukSaat: 9, ogleArasiSonrasi: 4, ogleBlokKilidi: true,
+      derslikler: [{ ad: 'Fen Lab', tur: 'lab', kapasite: 30 }, { ad: 'Spor Salonu', tur: 'spor', kapasite: 40 }],
+      cizelgeler: [
+        { ad: 'Özel Lise / ÇPAL (42 saat)', dersler: [
+          ['Türk Dili ve Edebiyatı', 5], ['Matematik', 6], ['İngilizce', 6], ['Fizik', 3], ['Kimya', 3],
+          ['Biyoloji', 3], ['Tarih', 2], ['Coğrafya', 2], ['Din Kültürü', 2],
+          ['Beden Eğitimi', 2, null, 'Spor Salonu'], ['Etüt / Proje', 4], ['Seçmeli Ders', 3], ['Rehberlik', 1],
+        ]},
+      ],
+    },
+  };
+
+  /** MEB Norm Yönetmeliği Madde 22'ye göre MTAL atölye grup sayısı */
+  function mtalGrupSayisi(sinifSeviye, mevcut) {
+    const m = Number(mevcut) || 0;
+    if (m <= 0) return 1;
+    if (Number(sinifSeviye) >= 11) {
+      if (m <= 16) return 1;
+      if (m <= 24) return 2;
+      if (m <= 32) return 3;
+      return 4;
+    }
+    if (m <= 21) return 1;
+    if (m <= 31) return 2;
+    if (m <= 40) return 3;
+    return 4;
+  }
+
+  /** Seçilen lise türüne göre MEB hazır ders, derslik ve çizelge şablonlarını projeye ekler */
+  function mebSablonuYukle(st, okulTuru) {
+    const tur = MEB_SABLONLARI[okulTuru] ? okulTuru : 'anadolu';
+    const sab = MEB_SABLONLARI[tur];
+    st.ayarlar.okulTuru = tur;
+    if (sab.minGunlukSaat) st.ayarlar.minGunlukSaat = sab.minGunlukSaat;
+    if (sab.maxGunlukSaat) st.ayarlar.maxGunlukSaat = sab.maxGunlukSaat;
+    if (sab.ogleArasiSonrasi != null) st.ayarlar.ogleArasiSonrasi = sab.ogleArasiSonrasi;
+    if (sab.ogleBlokKilidi != null) st.ayarlar.ogleBlokKilidi = sab.ogleBlokKilidi;
+    if (sab.cumaNamazi) st.ayarlar.cumaNamazi = Object.assign({}, sab.cumaNamazi);
+
+    const odaBul = (ad, oTur, kap) => {
+      if (!ad) return null;
+      let r = st.derslikler.find(x => x.ad === ad);
+      if (!r) {
+        r = { id: uid('drs'), ad, aciklama: '', tur: oTur || 'normal', kapasite: kap || 30 };
+        st.derslikler.push(r);
+      }
+      return r.id;
+    };
+    (sab.derslikler || []).forEach(r => odaBul(r.ad, r.tur, r.kapasite));
+
+    const dersBul = (ad) => {
+      let d = st.dersler.find(x => x.ad === ad);
+      if (!d) {
+        const kisa = ad.split(/[\s,/]+/).filter(Boolean).slice(0, 3).map(w => w[0]).join('').toUpperCase();
+        d = { id: uid('ders'), ad, kisa, renk: RENKLER[st.dersler.length % RENKLER.length] };
+        st.dersler.push(d);
+      }
+      return d.id;
+    };
+
+    let eklenen = 0;
+    (sab.cizelgeler || []).forEach(cz => {
+      if (st.cizelgeler.some(x => x.ad === cz.ad)) return;
+      st.cizelgeler.push({
+        id: uid('cz'),
+        ad: cz.ad,
+        dersler: cz.dersler.map(([ad, saat, bolunme, odaAd]) => ({
+          dersId: dersBul(ad),
+          saat,
+          bolunme: bolunme || null,
+          derslikId: odaAd ? odaBul(odaAd) : null,
+        })),
+      });
+      eklenen++;
+    });
+    return eklenen;
+  }
 
   const HAZIR_DERSLER = {
     'Ortaokul (5-8)': ['Türkçe', 'Matematik', 'Fen Bilimleri', 'Sosyal Bilgiler', 'T.C. İnkılap Tarihi',
@@ -126,13 +337,18 @@
     ileri.length = 0;
     const oncekiSubeler = state.siniflar.map(c=>c.id);
     const oncekiKadro = state.ogretmenler.map(o=>o.id);
+    const oncekiDersler = state.dersler.map(d=>d.id);
+    const oncekiDerslikler = state.derslikler.map(d=>d.id);
     fn(state);
     const subeler = new Set(state.siniflar.map(c=>c.id)), kadro = new Set(state.ogretmenler.map(o=>o.id));
+    const derslerSet = new Set(state.dersler.map(d=>d.id)), derslikSet = new Set(state.derslikler.map(d=>d.id));
     if (oncekiSubeler.some(id=>!subeler.has(id)) || oncekiKadro.some(id=>!kadro.has(id))) {
       if (state.program) {
         for (const id of Object.keys(state.program)) if (!subeler.has(id)) delete state.program[id];
       }
       state.kilitler=state.kilitler.filter(key=>subeler.has(key.split('|')[0]));
+      state.dagitim=(state.dagitim||[]).filter(a=>subeler.has(a.sinifId) && (!a.ogretmenId || kadro.has(a.ogretmenId)));
+      (state.siniflar||[]).forEach(c=>{ if (c.rehberOgretmenId && !kadro.has(c.rehberOgretmenId)) c.rehberOgretmenId = null; });
       for (const id of Object.keys(state.nobet.atama||{})) if (!kadro.has(id)) delete state.nobet.atama[id];
       for (const gun of state.vekalet||[]) {
         gun.yoklar=(gun.yoklar||[]).filter(id=>kadro.has(id));
@@ -140,6 +356,13 @@
           if (!kadro.has(oid) || !subeler.has(anahtar.split('|')[0])) delete gun.atamalar[anahtar];
         }
       }
+    }
+    if (oncekiDersler.some(id=>!derslerSet.has(id))) {
+      (state.cizelgeler||[]).forEach(z=>{ z.dersler=(z.dersler||[]).filter(d=>derslerSet.has(d.dersId)); });
+    }
+    if (oncekiDerslikler.some(id=>!derslikSet.has(id))) {
+      (state.dagitim||[]).forEach(a=>{ if (a.derslikId && !derslikSet.has(a.derslikId)) a.derslikId = null; });
+      (state.cizelgeler||[]).forEach(z=>{ (z.dersler||[]).forEach(d=>{ if (d.derslikId && !derslikSet.has(d.derslikId)) d.derslikId = null; }); });
     }
     state.meta.guncelleme = new Date().toISOString();
     dirty = true;
@@ -281,19 +504,31 @@
     s.meta = Object.assign({}, b.meta, d && d.meta);
     s.ayarlar = Object.assign({}, b.ayarlar, d && d.ayarlar);
     s.ayarlar.ikili = Object.assign({}, b.ayarlar.ikili, d && d.ayarlar && d.ayarlar.ikili);
+    s.ayarlar.cumaNamazi = Object.assign({}, b.ayarlar.cumaNamazi, d && d.ayarlar && d.ayarlar.cumaNamazi);
     s.nobet = Object.assign({}, b.nobet, d && d.nobet);
+    if (!Array.isArray(s.nobet.rotasyon)) s.nobet.rotasyon = [];
     s.wa = Object.assign({}, b.wa, d && d.wa);
     s.cikti = Object.assign({}, b.cikti, d && d.cikti);
     if (!Array.isArray(s.cikti.imzalar) || !s.cikti.imzalar.length) s.cikti.imzalar = b.cikti.imzalar;
     ['dersler', 'derslikler', 'cizelgeler', 'siniflar', 'ogretmenler', 'dagitim', 'kilitler', 'vekalet'].forEach(k => {
       if (!Array.isArray(s[k])) s[k] = [];
     });
+    s.derslikler.forEach(r => {
+      if (!r.tur) r.tur = 'normal';
+      if (r.kapasite === undefined) r.kapasite = null;
+    });
+    s.dagitim.forEach(a => {
+      if (!Array.isArray(a.ekOgretmenIds)) a.ekOgretmenIds = [];
+    });
     s.cizelgeler.forEach(c => { if (!Array.isArray(c.dersler)) c.dersler = []; });
     s.ogretmenler.forEach(o => {
       o.rol = o.rol || 'ogretmen';
       o.gorev = o.rol === 'idareci' ? (o.gorev || 'İdareci') : '';
       o.kisitlar = Object.assign({ kapaliGunler: [], kapaliSaatler: [], tercih: 'yok',
-        bosGunIstegi: null, bosGunKesin: true, maxGunlukSaat: null }, o.kisitlar || {});
+        bosGunIstegi: null, bosGunKesin: true, maxGunlukSaat: null,
+        yasalKoruma: false, yasalGerekce: '' }, o.kisitlar || {});
+      o.nobetMuafiyet = Object.assign({ neden: '', bitisTarihi: '' }, o.nobetMuafiyet || {});
+      if (typeof o.koordinatorlukSaat !== 'number') o.koordinatorlukSaat = Number(o.koordinatorlukSaat) || 0;
       if (typeof o.oncelik !== 'number') o.oncelik = 3;
       if (o.maasKarsiligi === undefined) o.maasKarsiligi = null;
       if (o.telefon === undefined) o.telefon = '';
@@ -360,10 +595,40 @@
     return (c && c.dersler || []).reduce((t, r) => t + (Number(r.saat) || 0), 0);
   }
 
-  /** Bir çizelgeyi sınıfa uygular. Mevcut öğretmen atamaları korunur. */
+  function rehberlikDersiMi(d) {
+    const ad = String(d?.ad || '').trim().toLocaleLowerCase('tr');
+    return ad === 'rehberlik' || ad.startsWith('rehberlik ');
+  }
+
+  /** Sınıf rehber öğretmenini o sınıfın haftalık 1 saatlik Rehberlik dersiyle eşler */
+  function rehberOgretmenEsitle(st, sinifId, eksikseEkle = false) {
+    const hedefler = sinifId ? st.siniflar.filter(c => c.id === sinifId) : (st.siniflar || []);
+    let rehberDers = (st.dersler || []).find(rehberlikDersiMi);
+    let guncellenen = 0;
+    hedefler.forEach(c => {
+      if (!c.rehberOgretmenId) return;
+      let satir = (st.dagitim || []).find(a => a.sinifId === c.id && rehberlikDersiMi((st.dersler || []).find(d => d.id === a.dersId)));
+      if (!satir && eksikseEkle) {
+        if (!rehberDers) {
+          rehberDers = { id: uid('ders'), ad: 'Rehberlik', kisa: 'REH', renk: RENKLER[st.dersler.length % RENKLER.length] };
+          st.dersler.push(rehberDers);
+        }
+        satir = { id: uid('dag'), sinifId: c.id, dersId: rehberDers.id, ogretmenId: c.rehberOgretmenId, haftalikSaat: 1, derslikId: null, bolunme: null, ekOgretmenIds: [] };
+        st.dagitim.push(satir);
+        guncellenen++;
+      } else if (satir && satir.ogretmenId !== c.rehberOgretmenId) {
+        satir.ogretmenId = c.rehberOgretmenId;
+        guncellenen++;
+      }
+    });
+    return guncellenen;
+  }
+
+  /** Bir çizelgeyi sınıfa uygular. Mevcut öğretmen atamaları ve rehber öğretmen eşleşmesi korunur. */
   function cizelgeUygula(st, sinifId, cizelgeId) {
     const c = st.cizelgeler.find(x => x.id === cizelgeId);
     if (!c) return 0;
+    const sf = st.siniflar.find(x => x.id === sinifId);
     const eski = st.dagitim.filter(a => a.sinifId === sinifId);
     const ogrHarita = {};
     eski.forEach(a => { ogrHarita[a.dersId] = a.ogretmenId; });
@@ -371,14 +636,18 @@
     let n = 0;
     (c.dersler || []).forEach(r => {
       if (!r.dersId || !(Number(r.saat) > 0)) return;
+      const dersObj = (st.dersler || []).find(d => d.id === r.dersId);
+      const ogrId = (sf && sf.rehberOgretmenId && rehberlikDersiMi(dersObj))
+        ? sf.rehberOgretmenId
+        : (ogrHarita[r.dersId] || '');
       st.dagitim.push({
         id: uid('dag'), sinifId, dersId: r.dersId,
-        ogretmenId: ogrHarita[r.dersId] || '',
+        ogretmenId: ogrId,
         haftalikSaat: Number(r.saat), derslikId: r.derslikId || null, bolunme: r.bolunme || null,
+        ekOgretmenIds: [],
       });
       n++;
     });
-    const sf = st.siniflar.find(x => x.id === sinifId);
     if (sf) sf.cizelgeId = cizelgeId;
     return n;
   }
@@ -431,7 +700,7 @@
       for (const c of st.siniflar) {
         if (ikili && (c.grup||'sabah')!==grup) continue;
         (st.program?.[c.id]||[]).forEach((gun,g)=>gun.forEach((x,h)=>{
-          if (x && x.ogretmenId===id && tablo[h]) {
+          if (x && (x.ogretmenId===id || (x.ekOgretmenIds||[]).includes(id)) && tablo[h]) {
             tablo[h].gunler[g]={...x,sinifId:c.id};
             son=Math.max(son,h);
           }
@@ -506,7 +775,7 @@
     const se = Object.assign({ nobetSaati: 3, hazirlikDahil: true, hafta: 4 }, secenek || {});
     const G = (st.ayarlar.gunler || []).length || 5;
     const satirlar = (st.ogretmenler || []).map(o => {
-      const yuk = (st.dagitim || []).filter(a => a.ogretmenId === o.id)
+      const yuk = (st.dagitim || []).filter(a => a.ogretmenId === o.id || (a.ekOgretmenIds || []).includes(o.id))
         .reduce((t, a) => t + (Number(a.haftalikSaat) || 0), 0);
       const karsilik = (typeof o.maasKarsiligi === 'number' && o.maasKarsiligi >= 0) ? o.maasKarsiligi : 15;
       const aylikKarsiligi = Math.min(yuk, karsilik);
@@ -514,28 +783,32 @@
       const nobetVar = !o.nobetTutmaz && !!(st.nobet && st.nobet.atama && st.nobet.atama[o.id]);
       const nobet = nobetVar ? se.nobetSaati : 0;
       const hazirlik = se.hazirlikDahil ? Math.min(3, Math.floor(yuk / 3)) : 0;
+      const koordinatorluk = Math.max(0, Number(o.koordinatorlukSaat) || 0);
       // Programda fiilen kaç gün okulda
       let gunSayisi = 0;
       if (st.program) {
         const gorulen = {};
         (st.siniflar || []).forEach(c => {
           const p = st.program[c.id]; if (!p) return;
-          for (let d = 0; d < G; d++) (p[d] || []).forEach(x => { if (x && x.ogretmenId === o.id) gorulen[d] = 1; });
+          for (let d = 0; d < G; d++) (p[d] || []).forEach(x => {
+            if (x && (x.ogretmenId === o.id || (x.ekOgretmenIds || []).includes(o.id))) gorulen[d] = 1;
+          });
         });
         gunSayisi = Object.keys(gorulen).length;
       }
-      const haftalikEk = ders + nobet + hazirlik;
+      const haftalikEk = ders + nobet + hazirlik + koordinatorluk;
       return {
         id: o.id, ad: o.ad, brans: o.brans || '',
-        yuk, karsilik, aylikKarsiligi, ders, nobet, hazirlik,
+        yuk, karsilik, aylikKarsiligi, ders, nobet, hazirlik, koordinatorluk,
         gunSayisi, haftalikEk, aylikEk: haftalikEk * se.hafta,
       };
     }).sort((a, b) => a.ad.localeCompare(b.ad, 'tr'));
     const toplam = satirlar.reduce((t, r) => ({
       yuk: t.yuk + r.yuk, aylikKarsiligi: t.aylikKarsiligi + r.aylikKarsiligi,
       ders: t.ders + r.ders, nobet: t.nobet + r.nobet, hazirlik: t.hazirlik + r.hazirlik,
+      koordinatorluk: t.koordinatorluk + r.koordinatorluk,
       haftalikEk: t.haftalikEk + r.haftalikEk, aylikEk: t.aylikEk + r.aylikEk,
-    }), { yuk: 0, aylikKarsiligi: 0, ders: 0, nobet: 0, hazirlik: 0, haftalikEk: 0, aylikEk: 0 });
+    }), { yuk: 0, aylikKarsiligi: 0, ders: 0, nobet: 0, hazirlik: 0, koordinatorluk: 0, haftalikEk: 0, aylikEk: 0 });
     return { satirlar, toplam, secenek: se };
   }
 
@@ -552,6 +825,19 @@
     st.dagitim.forEach(a => {
       if (sadeceBoslar !== false && a.ogretmenId) return;
       const ders = st.dersler.find(d => d.id === a.dersId) || {};
+      const saat = Number(a.haftalikSaat) || 0;
+      // Rehberlik dersi: sınıfın tanımlı rehber öğretmenine doğrudan ata
+      if (rehberlikDersiMi(ders)) {
+        const sinifObj = st.siniflar.find(c => c.id === a.sinifId);
+        const rehberOgr = sinifObj && sinifObj.rehberOgretmenId
+          ? st.ogretmenler.find(o => o.id === sinifObj.rehberOgretmenId) : null;
+        if (rehberOgr && (yuk[rehberOgr.id] || 0) + saat <= (kapasite[rehberOgr.id] || 0)) {
+          a.ogretmenId = rehberOgr.id;
+          yuk[rehberOgr.id] = (yuk[rehberOgr.id] || 0) + saat;
+          atanan++;
+          return;
+        }
+      }
       const dAd = norm(ders.brans || st.ayarlar.bransEslesme?.[ders.ad] || ders.ad);
       if (!dAd) return;
       const adaylar = st.ogretmenler.filter(o => {
@@ -564,7 +850,6 @@
         if (ad && atanamayan.indexOf(ad) < 0) atanamayan.push(ad);
         return;
       }
-      const saat = Number(a.haftalikSaat) || 0;
       // Önce kapasitesi yeten adaylar, onların içinde en az yüklü olan
       const sigan = adaylar.filter(x => (yuk[x.id] || 0) + saat <= (kapasite[x.id] || 0) && !global.Solver?.blokSorunu?.(st,a,x));
       if (!sigan.length) {
@@ -586,7 +871,7 @@
   }
 
   function ogretmenYuku(ogretmenId) {
-    return state.dagitim.filter(a => a.ogretmenId === ogretmenId)
+    return state.dagitim.filter(a => a.ogretmenId === ogretmenId || (a.ekOgretmenIds || []).includes(ogretmenId))
       .reduce((t, a) => t + (Number(a.haftalikSaat) || 0), 0);
   }
   function sinifYuku(sinifId) {
@@ -665,11 +950,12 @@
   }
 
   global.Store = {
-    uid, bosProje, IDARI_GOREVLER, HAZIR_DERSLER, RENKLER, GUNLER_5,
+    uid, bosProje, IDARI_GOREVLER, OKUL_TURLERI, DERSLIK_TURLERI, MEB_SABLONLARI, mtalGrupSayisi, mebSablonuYukle,
+    HAZIR_DERSLER, RENKLER, GUNLER_5,
     get, set, guncelle, geriAl, yinele, geriAlabilirMi, yineleyebilirMi, abone,
     kayitAbone, kayitDurum, bekleyenKaydet, flush: bekleyenKaydet, projeOku, otoYukle, kaydetFarkli, ac, yedekle,
     ders, sinif, ogretmen, derslik, cizelge, dersAdi, dersKisa, ogretmenAdi, sinifAdi,
-    cizelgeToplam, cizelgeUygula, ogretmenleriOtomatikAta, ogretmenKapasitesi,
+    cizelgeToplam, cizelgeUygula, rehberlikDersiMi, rehberOgretmenEsitle, ogretmenleriOtomatikAta, ogretmenKapasitesi,
     ogretmenYuku, sinifYuku, saatCetveli, ogretmenSaatleri, puantaj, vekaletGunu,
     csvParse, csvUret,
     get dirty() { return dirty; },

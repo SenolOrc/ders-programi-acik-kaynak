@@ -145,6 +145,54 @@
   };
 
   /* ---------------- Sonuç gösterimi ---------------- */
+  function adayUygula(adayState, adaylarList, yenile) {
+    Store.guncelle(st => {
+      if (adayState && adayState.program) {
+        st.ogretmenler = JSON.parse(JSON.stringify(adayState.ogretmenler));
+        st.nobet = JSON.parse(JSON.stringify(adayState.nobet));
+        st.dagitim = JSON.parse(JSON.stringify(adayState.dagitim));
+        st.derslikler = JSON.parse(JSON.stringify(adayState.derslikler));
+        st.program = JSON.parse(JSON.stringify(adayState.program));
+      } else {
+        (adaylarList || []).forEach(a => a.uygula(st));
+      }
+    });
+    bildir('Yeni program ve öneri uygulandı. İsterseniz Ctrl+Z ile geri alabilirsiniz.', 'iyi', 5000);
+    yenile();
+  }
+
+  async function karsilastirAc(adayState, ogretmenId, baslik, adaylarList, yenile, btnRef) {
+    const s = Store.get();
+    let hedefState = adayState;
+    if (!hedefState || !hedefState.program) {
+      // Önizleme henüz hesaplanmadıysa canlı veriye dokunmadan anlık kopyada çöz
+      const onceMetin = btnRef ? btnRef.textContent : '';
+      if (btnRef) { btnRef.disabled = true; btnRef.textContent = '⏳ Önizleniyor...'; }
+      try {
+        const birlesik = {
+          baslik,
+          uygula: (st) => { (adaylarList || []).forEach(a => a.uygula(st)); },
+        };
+        const res = await Oneri.oneriDeneAsync(s, birlesik, { toplamMs: 12000, iyilestirmeMs: 5000 });
+        if (!res.ok || !res.adayState || !res.adayState.program) {
+          return bildir((res.hatalar && res.hatalar[0]) || 'Bu öneri için karşılaştırılabilir yeni program kurulamadı.', 'hata', 5000);
+        }
+        hedefState = res.adayState;
+      } catch (err) {
+        return bildir(String(err.message || err), 'hata', 5000);
+      } finally {
+        if (btnRef) { btnRef.disabled = false; btnRef.textContent = onceMetin; }
+      }
+    }
+    if (typeof V.ogretmenKarsilastirModal === 'function') {
+      V.ogretmenKarsilastirModal(s, hedefState, ogretmenId || null, yenile, {
+        baslik: '🔍 Önce / Sonra Karşılaştırma — ' + baslik,
+        onUygula: () => adayUygula(hedefState, adaylarList, yenile),
+        onReddet: () => bildir('Eski program korundu.', 'bilgi'),
+      });
+    }
+  }
+
   function sonucGoster(r, yenile) {
     const kut = el('div');
     const t = r.taban;
@@ -168,51 +216,54 @@
     }
 
     kut.appendChild(el('div', { class: 'uyari ' + (r.zincir.length ? 'bilgi' : 'iyi'), text: r.mesaj }));
+    if (r.zincir.length || r.sonuclar.some(x => x.kazanc > 0)) {
+      kut.appendChild(el('div', {
+        style: { fontSize: '12px', color: '#166534', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '6px', padding: '8px 11px', marginBottom: '10px' },
+      }, '🛡️ Hiçbir öneri siz görmeden uygulanmaz: herhangi bir öneri adına, "Önce / Sonra Gör"e veya "Önizle & Uygula"ya tıkladığınızda önce şimdiki ve değiştikten sonraki öğretmen programını yan yana görür, sonra karar verirsiniz.'));
+    }
 
     /* --- Zincir: adım adım plan --- */
     if (r.zincir.length) {
       const satirlar = [];
       r.zincir.forEach((z, i) => {
+        const kBtn = el('button', {
+          class: 'btn kucuk ana',
+          onclick: () => karsilastirAc(z.adayState, z.aday.ogretmenId, z.aday.baslik, [z.aday], yenile, kBtn),
+        }, '🔍 Önce / Sonra Gör');
         satirlar.push(el('tr', {},
           el('td', { class: 'orta' }, el('b', { style: { color: 'var(--brand)' } }, String(i + 1))),
-          el('td', {}, el('b', {}, z.aday.baslik),
+          el('td', {},
+            el('a', {
+              href: '#', style: { fontWeight: '700', color: '#0369a1', textDecoration: 'underline' },
+              onclick: (ev) => { ev.preventDefault(); karsilastirAc(z.adayState, z.aday.ogretmenId, z.aday.baslik, [z.aday], yenile, kBtn); },
+            }, z.aday.baslik),
             el('div', { style: { fontSize: '12px', color: 'var(--muted)' } }, z.aday.eylem)),
           el('td', { class: 'orta' }, zorlukEtiket(z.aday.zorluk)),
           el('td', {}, farkMetni(z.oncesi, z.sonrasi)),
-          el('td', { class: 'sag' }, el('button', {
-            class: 'btn kucuk ana', onclick: () => {
-              onay('<b>' + UI.esc(z.aday.baslik) + '</b><br>' + UI.esc(z.aday.eylem) +
-                '<br><br>Bu değişiklik projeye uygulanacak. Sonra programı yeniden oluşturmanız gerekir. ' +
-                'Devam edilsin mi?', () => {
-                Oneri.uygulaGercek(z.aday);
-                bildir('Uygulandı. Program Oluştur sayfasından yeniden çalıştırın.', 'iyi', 5000);
-                yenile();
-              }, 'Öneriyi Uygula');
-            }
-          }, 'Uygula'))));
+          el('td', { class: 'sag', style: { whiteSpace: 'nowrap' } },
+            kBtn, ' ',
+            el('button', {
+              class: 'btn kucuk',
+              onclick: () => karsilastirAc(z.adayState, z.aday.ogretmenId, z.aday.baslik, [z.aday], yenile, kBtn),
+            }, 'Önizle & Uygula'))));
       });
-      const son = r.zincir[r.zincir.length - 1].sonrasi;
+      const sonAdim = r.zincir[r.zincir.length - 1];
+      const son = sonAdim.sonrasi;
+      const tumKBtn = el('button', {
+        class: 'btn yesil kucuk',
+        onclick: () => karsilastirAc(sonAdim.adayState, r.zincir[0].aday.ogretmenId, 'Tüm Plan (' + r.zincir.length + ' adım)', r.zincir.map(z => z.aday), yenile, tumKBtn),
+      }, '🔍 Tümünü Önce / Sonra Gör & Uygula');
       satirlar.push(el('tr', { style: { background: '#f0fdf4' } },
         el('td', { class: 'orta' }, '✔'),
         el('td', { colspan: '3' }, el('b', {},
           'Hepsi uygulanırsa: ' + (son.tamam ? 'program tam kurulur' : son.yerlesemeyen + ' ders yerleşemez') +
           ' · ' + son.feragat + ' karşılanmayan istek · ' + son.bosluk + ' boşluk · ' + son.sarkma + ' sarkma')),
-        el('td', { class: 'sag' }, el('button', {
-          class: 'btn yesil kucuk', onclick: () => {
-            onay('Zincirdeki <b>' + r.zincir.length + '</b> değişikliğin tamamı uygulanacak:<br><ul>' +
-              r.zincir.map(z => '<li>' + UI.esc(z.aday.baslik) + '</li>').join('') +
-              '</ul>Devam edilsin mi?', () => {
-              r.zincir.forEach(z => Oneri.uygulaGercek(z.aday));
-              bildir(r.zincir.length + ' değişiklik uygulandı. Programı yeniden oluşturun.', 'iyi', 6000);
-              yenile();
-            }, 'Tümünü Uygula');
-          }
-        }, 'Tümünü Uygula'))));
+        el('td', { class: 'sag', style: { whiteSpace: 'nowrap' } }, tumKBtn)));
 
-      kut.appendChild(kart('🎯 Önerilen Plan — sırayla yapılacaklar',
+      kut.appendChild(kart('🎯 Önerilen Plan — sırayla yapılacaklar (Değiştirmeden Önce Karşılaştırın)',
         tablo([{ ad: '#', sinif: 'orta', genislik: '40px' }, 'Değişiklik',
           { ad: 'Zorluk', sinif: 'orta', genislik: '110px' }, 'Kazanç',
-          { ad: '', genislik: '100px' }], satirlar), null, true));
+          { ad: '', genislik: '285px' }], satirlar), null, true));
     }
 
     /* --- Bütün adayların tablosu --- */
@@ -223,23 +274,29 @@
       kut.appendChild(kart('Tek tek denendiğinde işe yarayanlar (' + faydali.length + ')',
         tablo(['Değişiklik', { ad: 'Tür', sinif: 'orta', genislik: '90px' },
           { ad: 'Zorluk', sinif: 'orta', genislik: '110px' }, 'Tek başına etkisi',
-          { ad: '', genislik: '90px' }],
-          faydali.map(x => el('tr', {},
-            el('td', {}, el('b', {}, x.aday.baslik),
-              el('div', { style: { fontSize: '12px', color: 'var(--muted)' } }, x.aday.eylem)),
-            el('td', { class: 'orta' }, turEtiket(x.aday.tip)),
-            el('td', { class: 'orta' }, zorlukEtiket(x.aday.zorluk)),
-            el('td', {}, farkEtiketleri(x.fark, x.olcum, r.taban)),
-            el('td', { class: 'sag' }, el('button', {
-              class: 'btn kucuk', onclick: () => {
-                onay('<b>' + UI.esc(x.aday.baslik) + '</b><br>' + UI.esc(x.aday.eylem) +
-                  '<br><br>Uygulansın mı?', () => {
-                  Oneri.uygulaGercek(x.aday);
-                  bildir('Uygulandı. Programı yeniden oluşturun.', 'iyi', 5000);
-                  yenile();
-                }, 'Öneriyi Uygula');
-              }
-            }, 'Uygula'))))), null, true));
+          { ad: '', genislik: '285px' }],
+          faydali.map(x => {
+            const kBtn = el('button', {
+              class: 'btn kucuk ana',
+              onclick: () => karsilastirAc(x.adayState, x.aday.ogretmenId, x.aday.baslik, [x.aday], yenile, kBtn),
+            }, '🔍 Önce / Sonra Gör');
+            return el('tr', {},
+              el('td', {},
+                el('a', {
+                  href: '#', style: { fontWeight: '700', color: '#0369a1', textDecoration: 'underline' },
+                  onclick: (ev) => { ev.preventDefault(); karsilastirAc(x.adayState, x.aday.ogretmenId, x.aday.baslik, [x.aday], yenile, kBtn); },
+                }, x.aday.baslik),
+                el('div', { style: { fontSize: '12px', color: 'var(--muted)' } }, x.aday.eylem)),
+              el('td', { class: 'orta' }, turEtiket(x.aday.tip)),
+              el('td', { class: 'orta' }, zorlukEtiket(x.aday.zorluk)),
+              el('td', {}, farkEtiketleri(x.fark, x.olcum, r.taban)),
+              el('td', { class: 'sag', style: { whiteSpace: 'nowrap' } },
+                kBtn, ' ',
+                el('button', {
+                  class: 'btn kucuk',
+                  onclick: () => karsilastirAc(x.adayState, x.aday.ogretmenId, x.aday.baslik, [x.aday], yenile, kBtn),
+                }, 'Önizle & Uygula')));
+          })), null, true));
     }
 
     if (faydasiz.length) {

@@ -42,12 +42,18 @@
       return el('tr', {},
         el('td', {}, secim(s.dersler.map(d => ({ deger: d.id, ad: d.ad })), a.dersId,
           v => Store.guncelle(st => { st.dagitim[idx].dersId = v; }))),
-        el('td', {}, secim(
-          [{ deger: '', ad: '⚠ öğretmen atanmadı' }].concat(
-            s.ogretmenler.map(o => ({ deger: o.id, ad: o.ad + (o.brans ? ' (' + o.brans + ')' : '') }))),
-          a.ogretmenId || '',
-          v => { Store.guncelle(st => { st.dagitim[idx].ogretmenId = v; }); yenile(); },
-          a.ogretmenId ? null : { style: 'border-color:#dc2626;background:#fef2f2;color:#991b1b' })),
+        el('td', {}, el('div', { style: { display: 'flex', gap: '4px', alignItems: 'center' } },
+          secim(
+            [{ deger: '', ad: '⚠ öğretmen atanmadı' }].concat(
+              s.ogretmenler.map(o => ({ deger: o.id, ad: o.ad + (o.brans ? ' (' + o.brans + ')' : '') }))),
+            a.ogretmenId || '',
+            v => { Store.guncelle(st => { st.dagitim[idx].ogretmenId = v; }); yenile(); },
+            a.ogretmenId ? null : { style: 'border-color:#dc2626;background:#fef2f2;color:#991b1b' }),
+          el('button', {
+            class: 'btn kucuk',
+            title: 'Atölye / grup bölme için aynı derse ek öğretmen(ler) bağlayın',
+            onclick: () => ekOgretmenModal(a, yenile),
+          }, (a.ekOgretmenIds && a.ekOgretmenIds.length) ? ('+' + a.ekOgretmenIds.length + ' öğrt') : '+Grup'))),
         el('td', { class: 'orta' }, girdi('number', a.haftalikSaat,
           v => { Store.guncelle(st => { st.dagitim[idx].haftalikSaat = Math.max(0, v || 0); }); yenile(); },
           { min: 0, max: 20, style: 'width:62px;text-align:center' })),
@@ -111,18 +117,14 @@
     /* ---- öğretmen yük tablosu ---- */
     const yukSatir = s.ogretmenler.map(o => {
       const y = Store.ogretmenYuku(o.id);
-      const k = o.kisitlar;
-      const G = s.ayarlar.gunler.length;
-      const kapaliGun = (k.kapaliGunler || []).length + (k.bosGunIstegi != null && k.bosGunKesin !== false ? 1 : 0);
-      const maxGun = k.maxGunlukSaat || s.ayarlar.maxGunlukSaat;
-      const kap2 = (G - kapaliGun) * maxGun;
+      const kap2 = Store.ogretmenKapasitesi(s, o);
       const sorun = y > kap2;
       return el('tr', {},
         el('td', {}, o.ad),
         el('td', {}, o.brans || ''),
         el('td', { class: 'orta' }, el('b', { style: { color: sorun ? 'var(--err)' : 'inherit' } }, String(y))),
         el('td', { class: 'orta' }, String(kap2)),
-        el('td', { class: 'orta' }, String(new Set(s.dagitim.filter(a => a.ogretmenId === o.id).map(a => a.sinifId)).size)),
+        el('td', { class: 'orta' }, String(new Set(s.dagitim.filter(a => a.ogretmenId === o.id || (a.ekOgretmenIds || []).includes(o.id)).map(a => a.sinifId)).size)),
         el('td', {}, sorun ? el('span', { class: 'etiket kirmizi' }, 'Kapasite aşıldı') : el('span', { class: 'etiket yesil' }, 'Uygun')),
       );
     });
@@ -339,6 +341,32 @@
     });
     bildir(n + ' dağıtım kaydı aktarıldı.', 'iyi', 4500);
     yenile();
+  }
+
+  function ekOgretmenModal(a, yenile) {
+    const s = Store.get();
+    const secili = new Set(a.ekOgretmenIds || []);
+    const liste = el('div', { style: { maxHeight: '320px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '4px' } },
+      s.ogretmenler.filter(o => o.id !== a.ogretmenId).map(o =>
+        onayKutu(o.ad + (o.brans ? ' (' + o.brans + ')' : ''), secili.has(o.id), v => {
+          if (v) secili.add(o.id); else secili.delete(o.id);
+        })));
+    modal('Ek Öğretmenler (MTAL Grup Bölme / Ortak Ders)',
+      el('div', {},
+        el('div', { class: 'uyari bilgi' }, 'Aynı şubeye aynı saatte birden fazla alan öğretmeni giriyorsa ek öğretmenleri işaretleyin.'),
+        liste),
+      [
+        { text: 'Vazgeç' },
+        {
+          text: 'Kaydet', sinif: 'ana', onclick: () => {
+            Store.guncelle(st => {
+              const r = st.dagitim.find(x => x.id === a.id);
+              if (r) r.ekOgretmenIds = [...secili];
+            });
+            yenile();
+          },
+        },
+      ], '520px');
   }
 
 })(window);

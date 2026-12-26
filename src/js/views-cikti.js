@@ -58,6 +58,8 @@
         el('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
           btn('📄 Hepsi Tek PDF (toplu yazdırma)', () =>
             window.api.pdf.saveSingle(Rapor.topluOgretmenPdf(), 'Ogretmen-Programlari', true), 'ana'),
+          btn('⚠️ En Kötü 10 Öğretmen PDF', () =>
+            window.api.pdf.saveSingle(Rapor.enKotuPdf(10), 'En-Kotu-10-Ogretmen', true)),
           btn('🗂️ Her Öğretmen Ayrı Dosya', () =>
             window.api.pdf.saveMany(Store.get().ogretmenler.map(o => ({
               key:o.id, name: o.ad, html: Rapor.ogretmenPdf(o.id),
@@ -84,11 +86,26 @@
         el('div', { class: 'ipucu', style: { marginTop: '6px' } },
           'Sınıf programlarının üstünde sınıf adı, rehber öğretmen ve oluşturma tarihi; altında dersler ve o derslere giren öğretmenler listelenir.'))));
 
-    /* --- Nöbet & Genel --- */
-    kap.appendChild(kart('🛡️ Nöbet ve Toplu Görünüm',
+    /* --- Nöbet, Adalet, Excel ve e-Okul --- */
+    kap.appendChild(kart('🛡️ Nöbet, Adalet Raporu, Excel ve e-Okul',
       el('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
         btn('📄 Nöbet Çizelgesi PDF', () => window.api.pdf.saveSingle(Rapor.nobetPdf(), 'Nobet-Cizelgesi', true), 'ana'),
+        btn('⚖️ Adalet ve Kalite Raporu PDF', () => window.api.pdf.saveSingle(Rapor.adaletPdf(), 'Adalet-ve-Kalite-Raporu', true)),
         btn('📄 Genel Program (gün bazlı tüm sınıflar)', () => window.api.pdf.saveSingle(Rapor.genelPdf(), 'Genel-Program', true)),
+        el('button', {
+          class: 'btn', onclick: async () => {
+            const xml = Rapor.excelXml(Store.get(), puantajSecenek);
+            const r = await window.api.file.saveText(xml, 'Ders-Programi-Excel', 'xls');
+            if (r && r.ok) { bildir('Excel çalışma kitabı kaydedildi.', 'iyi'); window.api.shellShow(r.path); }
+          }
+        }, '📊 Excel Çalışma Kitabı (.xls)'),
+        el('button', {
+          class: 'btn', onclick: async () => {
+            const csv = Rapor.eOkulCsv(Store.get());
+            const r = await window.api.file.saveText(csv, 'eOkul-Ders-Programi', 'csv');
+            if (r && r.ok) { bildir('e-Okul uyumlu CSV kaydedildi.', 'iyi'); window.api.shellShow(r.path); }
+          }
+        }, '🏛️ e-Okul CSV Aktar'),
         btn('📚 HER ŞEY Tek PDF', () => window.api.pdf.saveSingle(Rapor.hepsiPdf(), 'Ders-Programi-Tamami', true), 'yesil'))));
 
     /* --- Ek ders puantajı --- */
