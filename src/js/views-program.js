@@ -6,8 +6,11 @@
   const V = global.Views = global.Views || {};
 
   let sonRapor = null, raporProje;
-  V.subeAc=id=>{gorunum={tip:'sinif',id,gun:0};App.goster('program');};
-  let gorunum = { tip: 'sinif', id: null, gun: 0 };
+  let onarimOnizleme = null; // { oncekiRef, yeniState, onceki, yeni, seciciOnce, seciciYeni, oneri }
+  let onarimCalisiyor = false;
+  V.subeAc=id=>{gorunum={tip:'sinif',id,gun:0,enKotuLimit:10};App.goster('program');};
+  V.enKotuAc=()=>{gorunum={tip:'enKotu',id:null,gun:0,enKotuLimit:10};App.goster('program');};
+  let gorunum = { tip: 'sinif', id: null, gun: 0, enKotuLimit: 10 };
 
   /* ============================ PROGRAM OLUŞTUR ============================ */
   function dengeOzeti(s){
@@ -174,6 +177,19 @@
             el('td', {}, y.ogretmen), el('td', { class: 'orta' }, String(y.saat))))), null, true));
     }
 
+    if (r.celiskiAnalizi?.kokNedenler?.length) {
+      kut.appendChild(kart('🔍 Çelişki Kök Nedenleri (Darboğaz / MUS Analizi)',
+        el('div', {},
+          el('div', { class: 'uyari dikkat' },
+            'Yerleşemeyen dersleri en çok engelleyen kısıtlar aşağıda sıralanmıştır. ' +
+            'Yasal koruma altındaki kısıtlara dokunmadan düşük öncelikli engelleri esnetin.'),
+          tablo(['Darboğaz / Kısıt', { ad: 'Engel', sinif: 'orta', genislik: '70px' }, 'Önerilen Düzeltme'],
+            r.celiskiAnalizi.kokNedenler.map(k => el('tr', {},
+              el('td', {}, el('b', {}, k.etiket), k.yasalKoruma ? el('span', { class: 'etiket mavi', style: { marginLeft: '6px' } }, '🛡️ Yasal') : null),
+              el('td', { class: 'orta' }, String(k.adet)),
+              el('td', {}, k.onerilenEylem))))), null, false));
+    }
+
     if (r.feragatler.length) {
       kut.appendChild(kart('⚖️ Feda Edilen İstekler ve Telafi Önerileri',
         el('div', {},
@@ -201,7 +217,8 @@
           el('td', {}, el('div', { style: { display: 'flex', gap: '4px', flexWrap: 'wrap' } },
             o.gunDetay.map(g => el('span', { class: 'etiket ' + (g.adet === 0 ? 'yesil' : (g.bosluk ? 'kirmizi' : 'gri')) },
               g.gun.slice(0, 3) + ': ' + g.adet + (g.nobet ? ' ⛨' : '') + (g.bosluk ? ' (+' + g.bosluk + ' boşluk)' : ''))))),
-        ))), null, true));
+        ))),
+      [el('button', { class: 'btn ana kucuk', onclick: () => V.enKotuAc() }, '⚠️ En Kötü Programları Gör')], true));
 
     return kut;
   }
@@ -222,12 +239,16 @@
     const secilebilir=gorunum.tip==='ogretmen'?s.ogretmenler:s.siniflar;
     if(!secilebilir.some(c=>c.id===gorunum.id))gorunum.id=secilebilir[0].id;
 
-    const tipSec = secim([{ deger: 'sinif', ad: 'Sınıf Programı' }, { deger: 'ogretmen', ad: 'Öğretmen Programı' },
-      { deger: 'genel', ad: 'Genel Görünüm (gün bazlı)' }], gorunum.tip, v => {
-        gorunum.tip = v;
-        gorunum.id = v === 'sinif' ? (s.siniflar[0] || {}).id : (v === 'ogretmen' ? (s.ogretmenler[0] || {}).id : null);
-        yenile();
-      });
+    const tipSec = secim([
+      { deger: 'sinif', ad: 'Sınıf Programı' },
+      { deger: 'ogretmen', ad: 'Öğretmen Programı' },
+      { deger: 'genel', ad: 'Genel Görünüm (gün bazlı)' },
+      { deger: 'enKotu', ad: '⚠️ En Kötü Programlar' },
+    ], gorunum.tip, v => {
+      gorunum.tip = v;
+      gorunum.id = v === 'sinif' ? (s.siniflar[0] || {}).id : (v === 'ogretmen' ? (s.ogretmenler[0] || {}).id : null);
+      yenile();
+    });
 
     const ust = el('div', { class: 'gorunumSec' }, el('b', {}, 'Görünüm:'), tipSec);
 
@@ -235,8 +256,17 @@
       ust.appendChild(secim(s.siniflar.map(c => ({ deger: c.id, ad: c.ad })), gorunum.id, v => { gorunum.id = v; yenile(); }));
     } else if (gorunum.tip === 'ogretmen') {
       ust.appendChild(secim(s.ogretmenler.map(o => ({ deger: o.id, ad: o.ad+(o.gorev?' · '+o.gorev:'') })), gorunum.id, v => { gorunum.id = v; yenile(); }));
-    } else {
+    } else if (gorunum.tip === 'genel') {
       ust.appendChild(secim(s.ayarlar.gunler.map((g, i) => ({ deger: String(i), ad: g })), String(gorunum.gun), v => { gorunum.gun = Number(v); yenile(); }));
+    } else {
+      ust.appendChild(secim([
+        { deger: '10', ad: 'En kötü 10 öğretmen' },
+        { deger: '20', ad: 'En kötü 20 öğretmen' },
+        { deger: '0', ad: 'Tüm öğretmenler (sıralı)' },
+      ], String(gorunum.enKotuLimit ?? 10), v => { gorunum.enKotuLimit = Number(v); yenile(); }));
+    }
+    if (gorunum.tip !== 'enKotu') {
+      ust.appendChild(el('button', { class: 'btn kucuk', onclick: () => { gorunum.tip = 'enKotu'; yenile(); } }, '⚠️ En Kötüler'));
     }
     ust.appendChild(el('span', { style: { marginLeft: 'auto', color: 'var(--muted)', fontSize: '12px' } },
       gorunum.tip === 'sinif' ? 'Sürükleyin veya iki hücreyi Enter ile seçin. Esc iptal eder. Çift tık ya da K kilidi değiştirir.' : ''));
@@ -272,8 +302,21 @@
         el('ul', {}, cakisma.slice(0, 12).map(c => el('li', { text: c })))));
     }
 
+    if (onarimOnizleme && onarimOnizleme.oncekiRef !== s) onarimOnizleme = null;
+    const aktifState = (onarimOnizleme && (gorunum.tip === 'enKotu' || gorunum.tip === 'ogretmen'))
+      ? onarimOnizleme.yeniState : s;
+
+    if (onarimOnizleme && gorunum.tip === 'ogretmen') {
+      kap.appendChild(el('div', { class: 'uyari bilgi', style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } },
+        el('b', {}, '🔎 Önizleme Modu — ' + (onarimOnizleme.oneri?.baslik || 'Yeni program adayı')),
+        el('button', { class: 'btn kucuk', onclick: () => { gorunum.tip = 'enKotu'; yenile(); } }, '← En Kötü Listesine Dön'),
+        el('button', { class: 'btn ana kucuk', onclick: () => onizlemeyiUygula(yenile) }, '✅ Beğendim — Uygula'),
+        el('button', { class: 'btn kirmizi kucuk', onclick: () => onizlemeyiReddet(yenile) }, '↩️ Beğenmedim — Eskisi Kalsın')));
+    }
+
     if (gorunum.tip === 'sinif') kap.appendChild(sinifIzgara(s, gorunum.id, yenile));
-    else if (gorunum.tip === 'ogretmen') kap.appendChild(ogretmenIzgara(s, gorunum.id));
+    else if (gorunum.tip === 'ogretmen') kap.appendChild(ogretmenIzgara(aktifState, gorunum.id));
+    else if (gorunum.tip === 'enKotu') kap.appendChild(enKotuIzgara(s, yenile));
     else kap.appendChild(genelIzgara(s, gorunum.gun));
   };
 
@@ -425,37 +468,81 @@
     yap();
   }
 
-  /* ---- Öğretmen ızgarası ---- */
+  /* ---- Öğretmen ızgarası (birleştirilmiş bloklar + 4 özet kart + ders detayları) ---- */
+  function ayniOgrBlok(a, b) {
+    return !!(a && b && a.sinifId === b.sinifId && a.dersId === b.dersId && (a.derslikId || null) === (b.derslikId || null));
+  }
+
   function ogretmenIzgara(s, ogretmenId) {
     const G = s.ayarlar.gunler;
-    const o = Store.ogretmen(ogretmenId);
+    const o = (s.ogretmenler || []).find(x => x.id === ogretmenId) || Store.ogretmen(ogretmenId);
     const cetvel = Store.ogretmenSaatleri(s,ogretmenId);
     const H=cetvel.length;
     const nobet = s.nobet.atama[ogretmenId];
+    const kapaliSaatler = (o.kisitlar && o.kisitlar.kapaliSaatler) || [];
+
+    const dolu=G.map((_,d)=>cetvel.map(x=>x.gunler[d]));
+    const span = G.map(() => new Int8Array(H));
+    const sinifSet = new Set(), dersSet = new Set(), detaylar = [];
+    let toplam = 0;
+
+    for (let d = 0; d < G.length; d++) {
+      let h = 0;
+      while (h < H) {
+        const v = dolu[d][h];
+        if (!v) { span[d][h] = 1; h++; continue; }
+        let len = 1;
+        while (h + len < H && ayniOgrBlok(v, dolu[d][h + len]) && (cetvel[h + len]?.grup === cetvel[h]?.grup)) len++;
+        span[d][h] = len;
+        for (let k = 1; k < len; k++) span[d][h + k] = 0;
+        sinifSet.add(v.sinifId); dersSet.add(v.dersId);
+        toplam += len;
+        const cBas = cetvel[h] || { bas: '' };
+        const cSon = cetvel[h + len - 1] || { bit: '' };
+        detaylar.push({
+          gun: G[d],
+          saat: (cBas.bas || '') + ' – ' + (cSon.bit || ''),
+          mekan: v.derslikId ? ((Store.derslik(v.derslikId) || {}).ad || '') : '—',
+          sinif: Store.sinifAdi(v.sinifId),
+          ders: Store.dersAdi(v.dersId),
+          sure: len + ' Saat',
+        });
+        h += len;
+      }
+    }
+
+    const ozet = el('div', { class: 'ozetKutu', style: { marginBottom: '12px' } },
+      kutu(toplam, 'Atanan Ders Saati', '#0284c7'),
+      kutu(sinifSet.size, 'Sınıf Sayısı', '#16a34a'),
+      kutu(dersSet.size, 'Ders Sayısı', '#d97706'),
+      kutu(detaylar.length, 'Blok Sayısı', '#dc2626'));
 
     const t = el('table', { class: 'prog' });
     const thead = el('tr', {}, el('th', { class: 'saatBas' }, 'Saat'));
     G.forEach(g => thead.appendChild(el('th', {}, g)));
     t.appendChild(thead);
 
-    const dolu=G.map((_,d)=>cetvel.map(x=>x.gunler[d]));
-
     for (let h = 0; h < H; h++) {
-      const c = cetvel[h] || { bas: '' };
+      const c = cetvel[h] || { bas: '', bit: '', no: h + 1, saat: h };
       const tr = el('tr', {}, el('td', { class: 'saatBas' + (s.ayarlar.ogleArasiSonrasi === h + 1 ? ' ogleCizgi' : '') },
         el('div', {}, c.no + '.'), el('div', { style: { fontSize: '10px' } }, c.bas+'–'+c.bit)));
       G.forEach((g, d) => {
-        const td = el('td', {});
+        if (span[d][h] === 0) return;
+        const td = el('td', span[d][h] > 1 ? { rowspan: String(span[d][h]) } : {});
         const v = dolu[d][h];
+        const kapaliMi = kapaliSaatler.some(([gd, gh]) => gd === d && gh === c.saat);
         if (v) {
           const ders = Store.ders(v.dersId);
           const renk = (ders && ders.renk) || '#94a3b8';
-          td.appendChild(el('div', { class: 'hucre', style: { background: renk + '22', borderLeft: '3px solid ' + renk } },
+          td.appendChild(el('div', { class: 'hucre', style: { background: renk + '22', borderLeft: '3px solid ' + renk, height: '100%' } },
             el('div', { class: 'd', text: Store.sinifAdi(v.sinifId) }),
-            el('div', { class: 'o', text: ders ? (ders.kisa || ders.ad) : '' })));
+            el('div', { class: 'o', text: ders ? (ders.kisa || ders.ad) : '' }),
+            v.derslikId ? el('div', { class: 'r', text: Store.derslik(v.derslikId)?.ad || '' }) : null));
+        } else if (kapaliMi) {
+          td.appendChild(el('div', { class: 'hucre', style: { color: '#64748b', fontSize: '11px', fontStyle: 'italic' } }, 'Kapalı / İzinli'));
         } else if (nobet && nobet.gun === d) {
           td.classList.add('nobet-h');
-          if (h === 0) td.appendChild(el('div', { class: 'hucre' }, 'NÖBET'));
+          td.appendChild(el('div', { class: 'hucre' }, 'NÖBET'));
         } else {
           td.appendChild(el('div', { class: 'hucre', style: { color: '#cbd5e1' } }, '—'));
         }
@@ -464,15 +551,22 @@
       t.appendChild(tr);
     }
 
-    const toplam = dolu.flat().filter(Boolean).length;
+    const yerAd = nobet && nobet.yerId ? ((s.nobet.yerler.find(y => y.id === nobet.yerId) || {}).ad || '') : '';
     const bilgi = el('div', { style: { marginTop: '10px', display: 'flex', gap: '8px', flexWrap: 'wrap' } },
       el('span', { class: 'etiket mavi' }, 'Haftalık ' + toplam + ' saat'),
       o.brans ? el('span', { class: 'etiket gri' }, o.brans) : null,
-      nobet ? el('span', { class: 'etiket sari' }, 'Nöbet: ' + G[nobet.gun] +
-        (nobet.yerId ? ' — ' + (s.nobet.yerler.find(y => y.id === nobet.yerId) || {}).ad : '')) : null,
+      nobet ? el('span', { class: 'etiket sari' }, 'Nöbet: ' + G[nobet.gun] + (yerAd ? ' — ' + yerAd : '')) : null,
       o.nobetTutmaz ? el('span', { class: 'etiket kirmizi' }, 'Nöbet tutmaz') : null);
 
-    return kart(o.ad + ' — Ders Programı', el('div', {}, t, bilgi));
+    const detayTablo = detaylar.length ? el('div', { style: { marginTop: '14px' } },
+      el('div', { style: { fontWeight: '700', marginBottom: '6px', fontSize: '13px' } }, 'Ders Detayları'),
+      tablo(['Gün', 'Saat', 'Mekan', 'Sınıf', 'Ders', { ad: 'Süre', sinif: 'orta', genislik: '75px' }],
+        detaylar.map(r => el('tr', {},
+          el('td', {}, r.gun), el('td', {}, r.saat), el('td', {}, r.mekan),
+          el('td', {}, el('b', {}, r.sinif)), el('td', {}, r.ders),
+          el('td', { class: 'orta' }, r.sure))))) : null;
+
+    return kart(o.ad + ' — Haftalık Ders Programı', el('div', {}, ozet, t, bilgi, detayTablo));
   }
 
   function ogretmenTablosu(s, ogretmenId, H) {
@@ -519,6 +613,173 @@
     });
 
     return kart(s.ayarlar.gunler[gun] + ' — Tüm Sınıflar', t);
+  }
+
+  function onizlemeyiUygula(yenile) {
+    if (!onarimOnizleme) return;
+    const yeni = onarimOnizleme.yeniState;
+    onarimOnizleme = null;
+    Store.guncelle(st => {
+      st.ogretmenler = JSON.parse(JSON.stringify(yeni.ogretmenler));
+      st.nobet = JSON.parse(JSON.stringify(yeni.nobet));
+      st.dagitim = JSON.parse(JSON.stringify(yeni.dagitim));
+      st.program = JSON.parse(JSON.stringify(yeni.program));
+    });
+    bildir('Yeni program uygulandı. İsterseniz Ctrl+Z ile geri alabilirsiniz.', 'iyi', 4500);
+    yenile();
+  }
+
+  function onizlemeyiReddet(yenile) {
+    onarimOnizleme = null;
+    bildir('Eski program korundu.', 'bilgi');
+    yenile();
+  }
+
+  /* ---- En kötü programlar toplu inceleme + Akıllı Düzeltme (Önizle / Uygula / Eskisi Kalsın) ---- */
+  function enKotuIzgara(s, yenile) {
+    const limit = gorunum.enKotuLimit ?? 10;
+    const aktif = onarimOnizleme ? onarimOnizleme.yeniState : s;
+    const { satirlar, ozet } = Rapor.enKotuProgramlar(aktif, limit);
+    const kapsayici = el('div');
+
+    // 1) Eğer kullanıcı "Düzelt"e bastıysa Önce → Sonra karşılaştırma + Onayla / Eskisi Kalsın çubuğu
+    if (onarimOnizleme) {
+      const oO = onarimOnizleme.onceki.ozet;
+      const yO = onarimOnizleme.yeni.ozet;
+      const degisim = (etiket, once, sonra) => {
+        const renk = sonra < once ? 'var(--ok)' : (sonra > once ? 'var(--err)' : '#334155');
+        return el('span', { class: 'etiket', style: { background: '#fff', border: '1px solid #cbd5e1', color: renk, fontWeight: '700' } },
+          etiket + ': ' + once + ' → ' + sonra);
+      };
+      const uyumOnce = onarimOnizleme.seciciOnce ? Number(onarimOnizleme.seciciOnce.oran).toFixed(1) : '—';
+      const uyumYeni = onarimOnizleme.seciciYeni ? Number(onarimOnizleme.seciciYeni.oran).toFixed(1) : '—';
+      kapsayici.appendChild(el('div', {
+        class: 'uyari bilgi',
+        style: { borderLeft: '4px solid #0284c7', background: '#f0f9ff', padding: '12px 14px', marginBottom: '12px' }
+      },
+        el('div', { style: { fontWeight: '700', fontSize: '14px', marginBottom: '6px' } },
+          '🔎 Düzeltme Önizlemesi — ' + (onarimOnizleme.oneri?.baslik || '')),
+        el('div', { style: { fontSize: '12px', color: '#334155', marginBottom: '8px' } },
+          'Aşağıdaki tablo YENİ aday programın en kötü sonuçlarını gösterir. Beğenirseniz uygulayın; beğenmezseniz eski programınız hiç bozulmadan kalır.'),
+        el('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '10px' } },
+          degisim('Normal Boşluklu', oO.normalBosluklu, yO.normalBosluklu),
+          degisim('Boş Günü Kaçan', oO.bosGunKacan, yO.bosGunKacan),
+          degisim('İlk/Son Ders Kaçan', oO.tercihKacan, yO.tercihKacan),
+          degisim('Nöbette < 4 Ders', oO.nobetAzDers, yO.nobetAzDers),
+          el('span', { class: 'etiket', style: { background: '#fff', border: '1px solid #cbd5e1', color: '#0369a1', fontWeight: '700' } },
+            'İstek Uyumu: %' + uyumOnce + ' → %' + uyumYeni)),
+        el('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
+          el('button', { class: 'btn ana', onclick: () => onizlemeyiUygula(yenile) }, '✅ Beğendim — Yeni Programı Uygula'),
+          el('button', { class: 'btn kirmizi', onclick: () => onizlemeyiReddet(yenile) }, '↩️ Beğenmedim — Eskisi Kalsın'))));
+    }
+
+    // 2) Akıllı Düzeltme Önerileri Kartı ("Şu öğretmeni böyle yaparsan program düzelir" + Düzelt düğmesi)
+    const oneriler = global.Oneri?.enKotuOnarimOnerileri ? Oneri.enKotuOnarimOnerileri(aktif) : [];
+    if (oneriler.length) {
+      const durumYaz = el('div', { style: { fontSize: '12px', color: '#0369a1', marginBottom: '8px', display: 'none' } });
+      const oneriSatirlar = oneriler.map(on => {
+        const dBtn = el('button', {
+          class: 'btn ' + (on.ogretmenId ? 'ana ' : '') + 'kucuk',
+          disabled: onarimCalisiyor,
+          onclick: async () => {
+            if (onarimCalisiyor) return;
+            onarimCalisiyor = true;
+            dBtn.disabled = true; dBtn.textContent = '⏳ Düzeltiliyor...';
+            durumYaz.style.display = 'block';
+            durumYaz.textContent = '▶ Aday düzeltme deneniyor (eski programınız güvende): ' + on.baslik;
+            try {
+              const temel = onarimOnizleme ? onarimOnizleme.yeniState : s;
+              const sonuc = await Oneri.oneriDeneAsync(temel, on, {
+                limit: limit || 10,
+                toplamMs: 15000,
+                iyilestirmeMs: 8000,
+                onProgress: p => { if (p && p.mesaj) durumYaz.textContent = '▶ ' + p.mesaj; },
+              });
+              if (!sonuc.ok) {
+                bildir((sonuc.hatalar && sonuc.hatalar[0]) || 'Düzeltme uygulanamadı; eski program korundu.', 'hata', 5500);
+                return;
+              }
+              onarimOnizleme = {
+                oncekiRef: s,
+                yeniState: sonuc.adayState,
+                onceki: onarimOnizleme ? onarimOnizleme.onceki : sonuc.onceki,
+                yeni: sonuc.yeni,
+                seciciOnce: onarimOnizleme ? onarimOnizleme.seciciOnce : sonuc.seciciOnce,
+                seciciYeni: sonuc.seciciYeni,
+                oneri: on,
+              };
+              bildir('Yeni aday program hazır! Sonuçları inceleyip "Uygula" veya "Eskisi Kalsın" seçin.', 'iyi', 4500);
+            } catch (err) {
+              bildir(String(err.message || err), 'hata', 5000);
+            } finally {
+              onarimCalisiyor = false;
+              yenile();
+            }
+          },
+        }, '✨ Düzelt ve Önizle');
+        return el('tr', {},
+          el('td', {}, el('b', {}, on.baslik), el('div', { style: { fontSize: '11.5px', color: 'var(--muted)', marginTop: '2px' } }, on.neden)),
+          el('td', { class: 'orta' }, el('span', { class: 'etiket mavi' }, on.etki)),
+          el('td', { class: 'sag' }, dBtn));
+      });
+      kapsayici.appendChild(kart('💡 Akıllı Düzeltme Önerileri (Önce Önizle — Beğenmezsen Eskisi Kalsın)',
+        el('div', {}, durumYaz, tablo(['Önerilen Müdahale ve Gerekçe', { ad: 'Beklenen Etki', sinif: 'orta', genislik: '165px' }, { ad: '', genislik: '135px' }], oneriSatirlar))));
+    }
+
+    // 3) En Kötü Programlar Tablosu (Önizleme varsa YENİ aday programın en kötülerini gösterir!)
+    const ozetKart = el('div', { class: 'ozetKutu', style: { marginBottom: '12px' } },
+      kutu(ozet.normalBosluklu, 'Normal Boşluklu', ozet.normalBosluklu ? 'var(--err)' : 'var(--ok)'),
+      kutu(ozet.bosGunKacan, 'Boş Günü Kaçan', ozet.bosGunKacan ? 'var(--err)' : 'var(--ok)'),
+      kutu(ozet.tercihKacan, 'İlk/Son Ders Kaçan', ozet.tercihKacan ? '#d97706' : 'var(--ok)'),
+      kutu(ozet.nobetAzDers, 'Nöbette < 4 Ders', ozet.nobetAzDers ? '#d97706' : 'var(--ok)'));
+
+    const rows = satirlar.map((r, idx) => {
+      const nbTxt = (r.nbGun === 'Muaf' || r.nbGun === '—')
+        ? r.nbGun
+        : r.nbGun + ' (' + r.nbDers + 'd / ' + r.nbBosSaat + 'b)';
+      return el('tr', {},
+        el('td', { class: 'orta' }, String(idx + 1)),
+        el('td', {}, el('b', {}, r.ad), el('div', { style: { fontSize: '11px', color: 'var(--muted)' } }, r.brans || '')),
+        el('td', { class: 'orta' }, r.yuk + 's'),
+        el('td', { class: 'orta' }, r.normalBosluk
+          ? el('span', { class: 'etiket kirmizi' }, r.normalBosluk + 's')
+          : el('span', { class: 'etiket yesil' }, '0')),
+        el('td', { class: 'orta' }, el('span', { class: 'etiket ' + (r.nbDers < 4 && r.nbGun !== 'Muaf' && r.nbGun !== '—' ? 'sari' : 'gri') }, nbTxt)),
+        el('td', {}, r.sorunlar.length
+          ? el('div', { style: { display: 'flex', gap: '4px', flexWrap: 'wrap' } },
+              r.sorunlar.map(t => el('span', { class: 'etiket ' + (t.includes('Normal') || t.includes('kaçtı') || t.includes('0 ders') ? 'kirmizi' : 'sari') }, t)))
+          : el('span', { class: 'etiket yesil' }, 'Temiz / Dengeli')),
+        el('td', { class: 'sag' }, el('button', {
+          class: 'btn kucuk', onclick: () => { gorunum = { ...gorunum, tip: 'ogretmen', id: r.id }; yenile(); }
+        }, 'Programı Aç')));
+    });
+
+    const aksiyonlar = [];
+    if (global.api?.pdf?.saveSingle) {
+      aksiyonlar.push(el('button', {
+        class: 'btn ana kucuk', onclick: async () => {
+          const html = onarimOnizleme
+            ? Rapor.sayfaSar(Rapor.enKotuOzetSayfa(aktif, limit || 10) + satirlar.map(r => Rapor.ogretmenSayfa(aktif, r.id)).join(''))
+            : Rapor.enKotuPdf(limit || 10);
+          const r = await window.api.pdf.saveSingle(html, 'En-Kotu-Programlar', true);
+          if (r && r.ok) { bildir('En kötü programlar PDF oluşturuldu.', 'iyi'); window.api.shellShow(r.path); }
+        }
+      }, '📄 En Kötüleri PDF İndir'));
+    }
+
+    kapsayici.appendChild(kart((onarimOnizleme ? '🔎 Aday Program — ' : '⚠️ ') + 'En Kötü Programlar (Öncelikli İnceleme Sırası)',
+      el('div', {}, ozetKart,
+        tablo([
+          { ad: '#', sinif: 'orta', genislik: '36px' },
+          'Öğretmen',
+          { ad: 'Yük', sinif: 'orta', genislik: '55px' },
+          { ad: 'Normal Boş', sinif: 'orta', genislik: '82px' },
+          { ad: 'Nöbet (Ders/Boş)', sinif: 'orta', genislik: '140px' },
+          'Tespit Edilen Durumlar',
+          { ad: '', genislik: '105px' },
+        ], rows)), aksiyonlar, true));
+
+    return kapsayici;
   }
 
   /* ---- Çakışma denetimi ---- */

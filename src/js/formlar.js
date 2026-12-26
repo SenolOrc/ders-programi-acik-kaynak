@@ -2,8 +2,19 @@
 (function (global) {
   const bos='Boş gün istemiyorum', yok='İstek yok', ilk='Sabah ilk dersler dolu', son='Son dersler dolu';
   const kod='Öğretmen kodu', ad='Ad soyad', gun='Boş gün tercihi', saat='Saat tercihi', tek='Tek tercih';
+  const gunSinir='Günlük azami ders', nobetTercih='Nöbet günü tercihi', yasal='Yasal mazeret (MEB Md. 12 / 657 SK)';
+  const SINIR_SEC=['Sınır yok','5','6','7','8'];
+  const NOBET_SEC=['Program dağıtsın','En az dersli gün','En çok dersli gün','Nöbet muafiyeti (MEB Md. 91)'];
+  const YASAL_SEC=['Yok','Engelli öğretmen','Engelli yakını','Süt izni','Başka okul / BTR','Koordinatörlük','Yüksek lisans / Doktora'];
   const norm=s=>String(s??'').trim().normalize('NFC').toLocaleLowerCase('tr').replace(/\s+/g,' ');
   function sorular(gunler,mod) {
+    if (mod==='genis') return [
+      [gun,[bos,...gunler]],
+      [saat,[yok,ilk,son]],
+      [gunSinir,SINIR_SEC],
+      [nobetTercih,NOBET_SEC],
+      [yasal,YASAL_SEC],
+    ];
     if (mod==='birlikte') return [[gun,[bos,...gunler]],[saat,[yok,ilk,son]]];
     if (mod==='tek') return [[tek,[yok,ilk,son,...gunler.map(g=>'Boş gün — '+g)]]];
     throw Error('Form türü geçersiz.');
@@ -55,19 +66,36 @@ function formOlustur() {
       const eski=[s.ayarlar.gunler[k.bosGunIstegi]||'—',k.tercih==='sabah'?'Sabah':k.tercih==='ogleden_sonra'?'Son':'—'].join(' / ');
       const yeni={bosGunIstegi:sabit?k.bosGunIstegi:d<0?null:d,bosGunKesin:sabit,
         tercih:t===ilk?'sabah':t===son?'ogleden_sonra':'yok',yogunluk:t===ilk?'ilk':t===son?'son':null};
-      return {id,ad:o.ad,eski,yeni,ozet:(s.ayarlar.gunler[yeni.bosGunIstegi]||'—')+(sabit?' (kesin korundu)':'')+' / '+(t===ilk||t===son?t:'—')};
+      const ek={};
+      if (mod==='genis') {
+        const sn=Number(get(gunSinir));
+        yeni.maxGunlukSaat=Number.isInteger(sn)&&sn>=1?sn:null;
+        const ym=get(yasal);
+        if (ym && ym!=='Yok') { yeni.yasalKoruma=true; yeni.yasalGerekce=ym; }
+        const nb=get(nobetTercih);
+        if (nb==='En az dersli gün') ek.nobetGunSecimi='enAzDersGunu';
+        else if (nb==='En çok dersli gün') ek.nobetGunSecimi='enCokDersGunu';
+        else if (nb==='Nöbet muafiyeti (MEB Md. 91)') {
+          ek.nobetTutmaz=true;
+          const mNeden=ym==='Engelli öğretmen'?'engelli':ym==='Engelli yakını'?'engelli_yakini':ym==='Süt izni'?'hamile':'diger';
+          ek.nobetMuafiyet={neden:mNeden,bitisTarihi:''};
+        }
+        else ek.nobetGunSecimi='otomatik';
+      }
+      return {id,ad:o.ad,eski,yeni,ek,ozet:(s.ayarlar.gunler[yeni.bosGunIstegi]||'—')+(sabit?' (kesin korundu)':'')+' / '+(t===ilk||t===son?t:'—')+(yeni.yasalKoruma?' / 🛡️ '+yeni.yasalGerekce:'')};
     });
   }
   function uygula(st,rows){
     for(const r of rows){
       const o=st.ogretmenler.find(x=>x.id===r.id);
       Object.assign(o.kisitlar,r.yeni);
+      if (r.ek) Object.assign(o, r.ek);
     }
   }
   global.Formlar={sorular,betik,oku,uygula};
   global.Views.formlar=function(kap){
     const {el,kart,secim,tablo,bildir,modal}=UI;
-    const s=Store.get();let mod=s.formTuru==='tek'?'tek':'birlikte';
+    const s=Store.get();let mod=['tek','birlikte','genis'].includes(s.formTuru)?s.formTuru:'birlikte';
     const btn=(label,fn,cls='')=>el('button',{class:'btn '+cls,onclick:fn},label);
     const body=el('div');
     const code=el('textarea',{rows:10,readonly:true,style:{width:'100%',fontFamily:'monospace'},'aria-label':'Apps Script kodu'});
@@ -83,7 +111,11 @@ function formOlustur() {
       const r=await api.file.saveText(v,n,e);
       if(!r.canceled)bildir(r.ok?'Kaydedildi.':r.error,r.ok?'iyi':'hata');
     };
-    const select=secim([{deger:'birlikte',ad:'Boş gün ve saat tercihi birlikte'},{deger:'tek',ad:'Tek seçim • sabah, son ders veya boş gün'}],mod,v=>{
+    const select=secim([
+      {deger:'birlikte',ad:'Boş gün ve saat tercihi birlikte'},
+      {deger:'tek',ad:'Tek seçim • sabah, son ders veya boş gün'},
+      {deger:'genis',ad:'Genişletilmiş Lise Formu • yasal mazeret, günlük limit ve nöbet dâhil'},
+    ],mod,v=>{
       mod=v;Store.guncelle(st=>{st.formTuru=v;});draw();
     });
     draw();

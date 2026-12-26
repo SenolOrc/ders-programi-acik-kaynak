@@ -92,8 +92,12 @@
   }
 
   /* ---------------- Öğretmen programı ---------------- */
+  function ayniBlok(a, b) {
+    return !!(a && b && a.sinifId === b.sinifId && a.dersId === b.dersId && (a.derslikId || null) === (b.derslikId || null));
+  }
+
   function ogretmenSayfa(s, ogretmenId) {
-    const o = Store.ogretmen(ogretmenId);
+    const o = (s.ogretmenler || []).find(x => x.id === ogretmenId) || Store.ogretmen(ogretmenId);
     if (!o) return '';
     const G = s.ayarlar.gunler;
     const cetvel=Store.ogretmenSaatleri(s,ogretmenId), H=cetvel.length;
@@ -102,9 +106,30 @@
     const nobetYaz = s.nobet.programaYaz !== false;
     const yerAdi = nobet && nobet.yerId ? ((s.nobet.yerler || []).find(y => y.id === nobet.yerId) || {}).ad : null;
 
+    // Blok birleştirme (rowspan) ve özet istatistikler
+    const span = G.map(() => new Int8Array(H));
+    const sinifSet = new Set(), dersSet = new Set();
+    let blokSay = 0, toplam = 0;
+    for (let d = 0; d < G.length; d++) {
+      let i = 0;
+      while (i < H) {
+        const v = tab[d][i];
+        if (!v) { span[d][i] = 1; i++; continue; }
+        let len = 1;
+        while (i + len < H && ayniBlok(v, tab[d][i + len]) && (cetvel[i + len]?.grup === cetvel[i]?.grup)) len++;
+        span[d][i] = len;
+        for (let k = 1; k < len; k++) span[d][i + k] = 0;
+        sinifSet.add(v.sinifId); dersSet.add(v.dersId);
+        blokSay++; toplam += len;
+        i += len;
+      }
+    }
+
     let h = '<div class="sayfa">';
     h += ustBilgi(s, 'HAFTALIK DERS PROGRAMI',
-      (o.brans ? esc(o.brans) + ' &nbsp;·&nbsp; ' : '') + 'Düzenleme Tarihi: ' + bugun());
+      (o.brans ? esc(o.brans) + ' &nbsp;·&nbsp; ' : '') +
+      toplam + ' Saat &nbsp;·&nbsp; ' + sinifSet.size + ' Sınıf &nbsp;·&nbsp; ' +
+      dersSet.size + ' Ders &nbsp;·&nbsp; ' + blokSay + ' Blok &nbsp;·&nbsp; ' + bugun());
 
     if (nobetYaz && nobet) {
       h += '<div class="nb"><b>NÖBET: ' + esc(G[nobet.gun]) + (yerAdi ? ' — ' + esc(yerAdi) : '') + '</b></div>';
@@ -120,12 +145,16 @@
       const ogle = !ikili && s.ayarlar.ogleArasiSonrasi === i + 1;
       h += '<tr' + (ogle ? ' class="ogle"' : '') + '><td class="saat">' + grup + (c.saat+1) + '.<br>' + c.bas + '<br>' + c.bit + '</td>';
       for (let d = 0; d < G.length; d++) {
+        if (span[d][i] === 0) continue;
         const v = tab[d][i];
         if (v) {
           const ders = Store.ders(v.dersId);
-          h += '<td><div class="ders">' + esc(Store.sinifAdi(v.sinifId)) + '</div>' +
+          const rs = span[d][i] > 1 ? ' rowspan="' + span[d][i] + '"' : '';
+          h += '<td' + rs + '><div class="ders">' + esc(Store.sinifAdi(v.sinifId)) + '</div>' +
             '<div class="kisi">' + esc(ders ? ders.ad : '') + '</div>' +
             (v.derslikId ? '<div class="yer">' + esc((Store.derslik(v.derslikId) || {}).ad || '') + '</div>' : '') + '</td>';
+        } else if ((o.kisitlar?.kapaliSaatler || []).some(([gd, gh]) => gd === d && gh === c.saat)) {
+          h += '<td class="bosluk"><div class="yer">Kapalı / İzinli</div></td>';
         } else if (nobetYaz && nobet && nobet.gun === d) {
           h += '<td class="nobet">NÖBET' + (yerAdi ? '<div class="yer">' + esc(yerAdi) + '</div>' : '') + '</td>';
         } else h += '<td class="bosluk"></td>';
@@ -134,9 +163,8 @@
     }
     h += '</table>';
 
-    const toplam = tab.flat().filter(Boolean).length;
     h += '<div class="imza"><div class="ad">' + esc(o.ad) + ' · ' + esc(o.id) + '</div>' +
-      '<div class="not">Haftalık ders saati: ' + toplam + '</div></div>';
+      '<div class="not">Haftalık ders saati: ' + toplam + ' · ' + sinifSet.size + ' sınıf · ' + blokSay + ' blok</div></div>';
     h += onayBloku(s);
     h += '</div>';
     return h;
@@ -321,16 +349,17 @@
       ' &nbsp;·&nbsp; Aylık katsayı: ' + p.secenek.hafta + ' hafta');
 
     h += '<table class="dz"><tr>' +
-      '<th class="orta" style="width:34px">#</th><th style="width:20%">Adı Soyadı</th>' +
-      '<th style="width:15%">Branşı</th>' +
-      '<th class="orta" style="width:62px">Haftalık Ders</th>' +
-      '<th class="orta" style="width:70px">Maaş Karşılığı</th>' +
-      '<th class="orta" style="width:62px">Ek Ders</th>' +
-      '<th class="orta" style="width:56px">Nöbet</th>' +
-      '<th class="orta" style="width:70px">Hazırlık-Planlama</th>' +
-      '<th class="orta" style="width:70px">Haftalık Toplam</th>' +
-      '<th class="orta" style="width:64px">Aylık Toplam</th>' +
-      '<th class="orta" style="width:64px">İmza</th></tr>';
+      '<th class="orta" style="width:32px">#</th><th style="width:19%">Adı Soyadı</th>' +
+      '<th style="width:13%">Branşı</th>' +
+      '<th class="orta" style="width:54px">Haftalık Ders</th>' +
+      '<th class="orta" style="width:58px">Maaş Karş.</th>' +
+      '<th class="orta" style="width:50px">Ek Ders</th>' +
+      '<th class="orta" style="width:46px">Nöbet</th>' +
+      '<th class="orta" style="width:54px">Hazırlık</th>' +
+      '<th class="orta" style="width:58px">Koord.</th>' +
+      '<th class="orta" style="width:58px">Haftalık Top.</th>' +
+      '<th class="orta" style="width:56px">Aylık Top.</th>' +
+      '<th class="orta" style="width:58px">İmza</th></tr>';
 
     p.satirlar.forEach((r, i) => {
       h += '<tr><td class="orta">' + (i + 1) + '</td>' +
@@ -340,6 +369,7 @@
         '<td class="orta">' + r.ders + '</td>' +
         '<td class="orta">' + (r.nobet || '—') + '</td>' +
         '<td class="orta">' + (r.hazirlik || '—') + '</td>' +
+        '<td class="orta">' + (r.koordinatorluk || '—') + '</td>' +
         '<td class="orta"><b>' + r.haftalikEk + '</b></td>' +
         '<td class="orta"><b>' + r.aylikEk + '</b></td>' +
         '<td></td></tr>';
@@ -348,8 +378,8 @@
     h += '<tr class="toplam"><td class="orta"></td><td colspan="2">TOPLAM (' + p.satirlar.length + ' öğretmen)</td>' +
       '<td class="orta">' + t.yuk + '</td><td class="orta">' + t.aylikKarsiligi + '</td>' +
       '<td class="orta">' + t.ders + '</td><td class="orta">' + t.nobet + '</td>' +
-      '<td class="orta">' + t.hazirlik + '</td><td class="orta">' + t.haftalikEk + '</td>' +
-      '<td class="orta">' + t.aylikEk + '</td><td></td></tr>';
+      '<td class="orta">' + t.hazirlik + '</td><td class="orta">' + (t.koordinatorluk || 0) + '</td>' +
+      '<td class="orta">' + t.haftalikEk + '</td><td class="orta">' + t.aylikEk + '</td><td></td></tr>';
     h += '</table>';
 
     h += '<div class="kucukNot" style="text-align:left">' +
@@ -366,12 +396,264 @@
     return h;
   }
 
+  /* ---------------- Adalet ve Kalite Raporu ---------------- */
+  function adaletVerisi(s) {
+    const G = (s.ayarlar.gunler || []).length || 5;
+    const satirlar = (s.ogretmenler || []).map(o => {
+      const cetvel = Store.ogretmenSaatleri(s, o.id);
+      const nb = s.nobet?.atama?.[o.id]?.gun;
+      let yuk = 0, calisGun = 0, normalBosluk = 0, nobetBosluk = 0, ilkSaat = 0, sonSaat = 0;
+      const ikili = s.ayarlar.ogretimSekli === 'ikili';
+      const sabahDers = ikili ? (s.ayarlar.ikili?.sabahDers || 0) : 0;
+      for (let d = 0; d < G; d++) {
+        const konumlar = [];
+        for (let h = 0; h < cetvel.length; h++) {
+          if (cetvel[h].gunler[d]) {
+            const konum = ikili && cetvel[h].grup === 'ogle' ? (cetvel[h].saat + sabahDers) : cetvel[h].saat;
+            konumlar.push(konum);
+            if (cetvel[h].saat === 0) ilkSaat++;
+            const cId = cetvel[h].gunler[d].sinifId;
+            const gunUzun = (s.program?.[cId]?.[d] || []).length;
+            if (gunUzun && cetvel[h].saat === gunUzun - 1) sonSaat++;
+          }
+        }
+        const adet = new Set(konumlar).size;
+        yuk += adet;
+        if (adet) {
+          calisGun++;
+          const b = Math.max(0, Math.max(...konumlar) - Math.min(...konumlar) + 1 - adet);
+          if (d === nb) nobetBosluk += b; else normalBosluk += b;
+        }
+      }
+      const k = o.kisitlar || {};
+      return {
+        id: o.id, ad: o.ad, brans: o.brans || '', yuk, calisGun, bosGun: G - calisGun,
+        normalBosluk, nobetBosluk, ilkSaat, sonSaat,
+        nobetGunu: typeof nb === 'number' ? s.ayarlar.gunler[nb] : (o.nobetTutmaz ? 'Muaf' : '—'),
+        yasal: k.yasalKoruma ? (k.yasalGerekce || 'Yasal koruma') : '—',
+      };
+    }).sort((a, b) => b.normalBosluk - a.normalBosluk || a.ad.localeCompare(b.ad, 'tr'));
+    const toplam = satirlar.reduce((t, r) => ({
+      yuk: t.yuk + r.yuk, normalBosluk: t.normalBosluk + r.normalBosluk,
+      nobetBosluk: t.nobetBosluk + r.nobetBosluk, ilkSaat: t.ilkSaat + r.ilkSaat, sonSaat: t.sonSaat + r.sonSaat,
+    }), { yuk: 0, normalBosluk: 0, nobetBosluk: 0, ilkSaat: 0, sonSaat: 0 });
+    return { satirlar, toplam };
+  }
+
+  function adaletSayfa(s) {
+    const a = adaletVerisi(s);
+    const ev = global.Secici?.degerlendir ? global.Secici.degerlendir(s, s.program) : null;
+    let h = '<div class="sayfa">';
+    h += ustBilgi(s, 'ADALET VE KALİTE RAPORU',
+      'Düzenleme Tarihi: ' + bugun() + ' &nbsp;·&nbsp; Normal Gün Boşluğu: ' + a.toplam.normalBosluk +
+      ' saat &nbsp;·&nbsp; Nöbet Günü Boşluğu: ' + a.toplam.nobetBosluk + ' saat' +
+      (ev && ev.gecerli ? (' &nbsp;·&nbsp; İstek Uyumu: %' + ev.oran.toFixed(1)) : ''));
+    h += '<table class="dz"><tr>' +
+      '<th class="orta" style="width:30px">#</th><th>Öğretmen</th><th>Branş</th>' +
+      '<th class="orta">Saat</th><th class="orta">Gün</th><th class="orta">Normal Boşluk</th>' +
+      '<th class="orta">Nöbet Boşluk</th><th class="orta">1. Ders</th><th class="orta">Son Ders</th>' +
+      '<th class="orta">Nöbet</th><th>Katman 1 Koruma</th></tr>';
+    a.satirlar.forEach((r, i) => {
+      h += '<tr><td class="orta">' + (i + 1) + '</td><td>' + esc(r.ad) + '</td><td>' + esc(r.brans) + '</td>' +
+        '<td class="orta">' + r.yuk + '</td><td class="orta">' + r.calisGun + '</td>' +
+        '<td class="orta"><b>' + r.normalBosluk + '</b></td><td class="orta">' + r.nobetBosluk + '</td>' +
+        '<td class="orta">' + r.ilkSaat + '</td><td class="orta">' + r.sonSaat + '</td>' +
+        '<td class="orta">' + esc(r.nobetGunu) + '</td><td>' + esc(r.yasal) + '</td></tr>';
+    });
+    h += '<tr class="toplam"><td></td><td colspan="2">TOPLAM (' + a.satirlar.length + ' öğretmen)</td>' +
+      '<td class="orta">' + a.toplam.yuk + '</td><td></td><td class="orta">' + a.toplam.normalBosluk + '</td>' +
+      '<td class="orta">' + a.toplam.nobetBosluk + '</td><td class="orta">' + a.toplam.ilkSaat + '</td>' +
+      '<td class="orta">' + a.toplam.sonSaat + '</td><td colspan="2"></td></tr></table>';
+    h += onayBloku(s) + '</div>';
+    return h;
+  }
+
+  /* ---------------- En Kötü Programlar Analizi ve PDF ---------------- */
+  function enKotuProgramlar(s, limit) {
+    const G = s.ayarlar.gunler || [];
+    const ikili = s.ayarlar.ogretimSekli === 'ikili';
+    const H = ikili ? ((s.ayarlar.ikili.sabahDers || 7) + (s.ayarlar.ikili.ogleDers || 7)) : (s.ayarlar.maxGunlukSaat || 8);
+    const sDers = ikili ? (s.ayarlar.ikili.sabahDers || 7) : 0;
+    const ad = adaletVerisi(s);
+    const adMap = new Map(ad.satirlar.map(r => [r.id, r]));
+
+    const satirlar = (s.ogretmenler || []).map(o => {
+      const r = adMap.get(o.id) || { yuk: 0, calisGun: 0, normalBosluk: 0, nobetBosluk: 0 };
+      const k = o.kisitlar || {};
+      const nb = s.nobet?.atama?.[o.id]?.gun;
+      const kapaliSet = new Set((k.kapaliSaatler || []).map(([d, h]) => d + '|' + h));
+      let nbDers = 0, nbBosSaat = 0, nbAraBos = 0, tercihKacan = 0, kisaGun = 0;
+      let minIlk = H, maxIlk = -1, ziplama = 0;
+
+      for (let d = 0; d < G.length; d++) {
+        const konum = [];
+        for (const c of (s.siniflar || [])) {
+          const row = s.program?.[c.id]?.[d] || [];
+          row.forEach((x, h) => {
+            if (x && (x.ogretmenId === o.id || (x.ekOgretmenIds || []).includes(o.id))) {
+              konum.push(ikili && c.grup === 'ogle' ? (sDers + h) : h);
+            }
+          });
+        }
+        const uniq = Array.from(new Set(konum)).sort((a, b) => a - b);
+        const adet = uniq.length;
+        const ara = adet ? (uniq[adet - 1] - uniq[0] + 1 - adet) : 0;
+        if (d === nb) {
+          nbDers = adet; nbAraBos = ara;
+          const gunSaat = ikili ? Math.max(s.ayarlar.ikili.sabahDers || 7, s.ayarlar.ikili.ogleDers || 7) : H;
+          let acik = 0;
+          for (let h = 0; h < gunSaat; h++) if (!kapaliSet.has(d + '|' + h)) acik++;
+          nbBosSaat = Math.max(0, acik - adet);
+        } else if (adet > 0) {
+          if (uniq[0] < minIlk) minIlk = uniq[0];
+          if (uniq[0] > maxIlk) maxIlk = uniq[0];
+          if (r.yuk >= 14 && adet <= 2) kisaGun++;
+        }
+        if (adet > 0) {
+          if (k.yogunluk === 'ilk' && !uniq.includes(0)) tercihKacan++;
+          if (k.yogunluk === 'son' && !uniq.includes(H - 1)) tercihKacan++;
+        }
+      }
+      if (maxIlk > minIlk) ziplama = maxIlk - minIlk;
+      const bosGunKacan = (typeof k.bosGunIstegi === 'number' && !s.siniflar.every(c =>
+        !(s.program?.[c.id]?.[k.bosGunIstegi] || []).some(x => x && (x.ogretmenId === o.id || (x.ekOgretmenIds || []).includes(o.id))))) ? 1 : 0;
+
+      const sorunlar = [];
+      if (r.normalBosluk > 0) sorunlar.push('Normal günde ' + r.normalBosluk + 's boşluk');
+      if (bosGunKacan) sorunlar.push((G[k.bosGunIstegi] || 'Boş gün') + ' isteği kaçtı');
+      if (tercihKacan > 0) sorunlar.push((k.yogunluk === 'ilk' ? 'İlk ders' : 'Son ders') + ' ' + tercihKacan + ' gün kaçtı');
+      if (typeof nb === 'number' && nbDers === 0 && r.yuk > 0) sorunlar.push('Nöbet gününde 0 ders');
+      else if (typeof nb === 'number' && o.nobetGunSecimi !== 'bosluklu' && nbBosSaat >= 5) sorunlar.push('Nöbette ' + nbDers + ' ders (' + nbBosSaat + 's boş)');
+      if (typeof nb === 'number' && o.nobetGunSecimi !== 'bosluklu' && nbAraBos > 0) sorunlar.push('Nöbette ' + nbAraBos + 's ara boşluk');
+      if (ziplama >= 3) sorunlar.push('Saat zıplaması (' + ziplama + 's)');
+      if (kisaGun >= 2) sorunlar.push(kisaGun + ' kısa gün (1–2s)');
+
+      const nbBosCeza = typeof nb !== 'number' ? 0
+        : (nbDers === 0 && r.yuk > 0 ? 450 : (o.nobetGunSecimi === 'bosluklu' ? Math.max(0, nbBosSaat - 4) * 18 : nbBosSaat * 22));
+      const nbAraCeza = typeof nb !== 'number' ? 0
+        : (o.nobetGunSecimi === 'bosluklu' ? Math.max(0, nbAraBos - 2) * 15 : nbAraBos * 25);
+      const skor = r.normalBosluk * 1000 + bosGunKacan * 500 + tercihKacan * 120 +
+        nbBosCeza + nbAraCeza + Math.max(0, ziplama - 2) * 15 + kisaGun * 18;
+
+      return {
+        id: o.id, ad: o.ad, brans: o.brans || '', yuk: r.yuk, calisGun: r.calisGun,
+        normalBosluk: r.normalBosluk, nobetBosluk: r.nobetBosluk,
+        nbGun: typeof nb === 'number' ? (G[nb] || '') : (o.nobetTutmaz ? 'Muaf' : '—'),
+        nbDers, nbBosSaat, nbAraBos, bosGunKacan, tercihKacan, ziplama, kisaGun, sorunlar, skor,
+      };
+    }).sort((a, b) => b.skor - a.skor || b.normalBosluk - a.normalBosluk || a.ad.localeCompare(b.ad, 'tr'));
+
+    const ozet = {
+      toplam: satirlar.length,
+      normalBosluklu: satirlar.filter(x => x.normalBosluk > 0).length,
+      bosGunKacan: satirlar.filter(x => x.bosGunKacan > 0).length,
+      tercihKacan: satirlar.filter(x => x.tercihKacan > 0).length,
+      nobetAzDers: satirlar.filter(x => x.nbGun !== 'Muaf' && x.nbGun !== '—' && x.nbDers < 4 && x.yuk >= 12).length,
+    };
+    return { satirlar: limit > 0 ? satirlar.slice(0, limit) : satirlar, ozet };
+  }
+
+  function enKotuOzetSayfa(s, limit) {
+    const { satirlar, ozet } = enKotuProgramlar(s, limit || 10);
+    let h = '<div class="sayfa">';
+    h += ustBilgi(s, 'EN KÖTÜ PROGRAMLAR — İNCELEME LİSTESİ (İLK ' + satirlar.length + ')',
+      'Normal boşluklu: ' + ozet.normalBosluklu + ' · Boş günü kaçan: ' + ozet.bosGunKacan +
+      ' · Tercihi kaçan: ' + ozet.tercihKacan + ' · Nöbet <4 ders: ' + ozet.nobetAzDers + ' · ' + bugun());
+    h += '<table class="dz"><tr><th class="orta" style="width:32px">#</th><th>Öğretmen</th><th>Branş</th>' +
+      '<th class="orta" style="width:48px">Yük</th><th class="orta" style="width:62px">Normal Boş</th>' +
+      '<th class="orta" style="width:115px">Nöbet (Ders/Boş)</th><th>Tespit Edilen Durumlar</th></tr>';
+    satirlar.forEach((r, idx) => {
+      const nbTxt = (r.nbGun === 'Muaf' || r.nbGun === '—') ? r.nbGun : (r.nbGun + ' (' + r.nbDers + 'd/' + r.nbBosSaat + 'b)');
+      h += '<tr><td class="orta">' + (idx + 1) + '</td><td><b>' + esc(r.ad) + '</b></td><td>' + esc(r.brans) + '</td>' +
+        '<td class="orta">' + r.yuk + '</td><td class="orta">' + r.normalBosluk + '</td>' +
+        '<td class="orta">' + esc(nbTxt) + '</td><td>' + esc(r.sorunlar.length ? r.sorunlar.join(' · ') : 'Temiz (dengeli)') + '</td></tr>';
+    });
+    h += '</table>' + onayBloku(s) + '</div>';
+    return h;
+  }
+
+  function enKotuPdf(limit = 10) {
+    const s = Store.get();
+    const { satirlar } = enKotuProgramlar(s, limit);
+    return sayfaSar(enKotuOzetSayfa(s, limit) + satirlar.map(r => ogretmenSayfa(s, r.id)).join(''));
+  }
+
+  /* ---------------- Excel (SpreadsheetML .xls) ve e-Okul CSV ---------------- */
+  function xmlEsc(v) {
+    return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function excelSayfa(ad, satirlar) {
+    const temizAd = String(ad).replace(/[:\\/?*\[\]]/g, '-').slice(0, 31);
+    const body = satirlar.map(r => '<Row>' + r.map(c => {
+      const num = typeof c === 'number' && Number.isFinite(c);
+      return '<Cell><Data ss:Type="' + (num ? 'Number' : 'String') + '">' + xmlEsc(c) + '</Data></Cell>';
+    }).join('') + '</Row>').join('');
+    return '<Worksheet ss:Name="' + xmlEsc(temizAd) + '"><Table>' + body + '</Table></Worksheet>';
+  }
+  function excelXml(s, puantajSecenek) {
+    const G = s.ayarlar.gunler || [];
+    const sinifRows = [['Şube', 'Gün', 'Saat', 'Ders', 'Öğretmen', 'Ek Öğretmenler', 'Derslik']];
+    (s.siniflar || []).forEach(c => {
+      const p = s.program?.[c.id] || [];
+      p.forEach((gun, d) => (gun || []).forEach((x, h) => {
+        if (!x) return;
+        sinifRows.push([
+          c.ad, G[d] || ('Gün ' + (d + 1)), h + 1,
+          Store.dersAdi(x.dersId), Store.ogretmenAdi(x.ogretmenId),
+          (x.ekOgretmenIds || []).map(id => Store.ogretmenAdi(id)).join(', '),
+          x.derslikId ? (Store.derslik(x.derslikId)?.ad || '') : '',
+        ]);
+      }));
+    });
+    const nobetRows = [['Gün', 'Öğretmen', 'Branş', 'Nöbet Yeri']];
+    G.forEach((g, d) => {
+      (s.ogretmenler || []).filter(o => s.nobet?.atama?.[o.id]?.gun === d).forEach(o => {
+        const yer = (s.nobet.yerler || []).find(y => y.id === s.nobet.atama[o.id].yerId);
+        nobetRows.push([g, o.ad, o.brans || '', yer ? yer.ad : '']);
+      });
+    });
+    const ad = adaletVerisi(s);
+    const adaletRows = [['Öğretmen', 'Branş', 'Haftalık Saat', 'Çalışma Günü', 'Normal Boşluk', 'Nöbet Boşluk', '1. Ders', 'Son Ders', 'Nöbet', 'Katman 1']];
+    ad.satirlar.forEach(r => adaletRows.push([r.ad, r.brans, r.yuk, r.calisGun, r.normalBosluk, r.nobetBosluk, r.ilkSaat, r.sonSaat, r.nobetGunu, r.yasal]));
+    const pu = Store.puantaj(s, puantajSecenek);
+    const puRows = [['Öğretmen', 'Branş', 'Haftalık Ders', 'Maaş Karşılığı', 'Ek Ders', 'Nöbet', 'Hazırlık', 'Koordinatörlük', 'Haftalık Toplam', 'Aylık Toplam']];
+    pu.satirlar.forEach(r => puRows.push([r.ad, r.brans, r.yuk, r.aylikKarsiligi, r.ders, r.nobet, r.hazirlik, r.koordinatorluk || 0, r.haftalikEk, r.aylikEk]));
+
+    return '<?xml version="1.0" encoding="UTF-8"?>\n' +
+      '<?mso-application progid="Excel.Sheet"?>\n' +
+      '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">' +
+      excelSayfa('Sınıf Programları', sinifRows) +
+      excelSayfa('Nöbet Çizelgesi', nobetRows) +
+      excelSayfa('Adalet ve Kalite', adaletRows) +
+      excelSayfa('Ek Ders Puantajı', puRows) +
+      '</Workbook>';
+  }
+
+  function eOkulCsv(s) {
+    const G = s.ayarlar.gunler || [];
+    const rows = [['Şube', 'Gün', 'Saat', 'Ders', 'Öğretmen', 'Ek Öğretmen', 'Derslik']];
+    (s.siniflar || []).forEach(c => {
+      const p = s.program?.[c.id] || [];
+      p.forEach((gun, d) => (gun || []).forEach((x, h) => {
+        if (!x) return;
+        rows.push([
+          c.ad, G[d] || ('Gün ' + (d + 1)), h + 1,
+          Store.dersAdi(x.dersId), Store.ogretmenAdi(x.ogretmenId),
+          (x.ekOgretmenIds || []).map(id => Store.ogretmenAdi(id)).join(' + '),
+          x.derslikId ? (Store.derslik(x.derslikId)?.ad || '') : '',
+        ]);
+      }));
+    });
+    return Store.csvUret(rows);
+  }
+
   /* ---------------- Dışa açılan üretici fonksiyonlar ---------------- */
 
   function ogretmenPdf(ogretmenId) { return sayfaSar(ogretmenSayfa(Store.get(), ogretmenId)); }
   function sinifPdf(sinifId) { return sayfaSar(sinifSayfa(Store.get(), sinifId)); }
   function nobetPdf() { return sayfaSar(nobetSayfa(Store.get())); }
   function genelPdf() { return sayfaSar(genelSayfa(Store.get())); }
+  function adaletPdf() { return sayfaSar(adaletSayfa(Store.get())); }
 
   function topluOgretmenPdf(idler) {
     const s = Store.get();
@@ -386,16 +668,18 @@
     return sayfaSar(
       s.siniflar.map(c => sinifSayfa(s, c.id)).join('') +
       s.ogretmenler.map(o => ogretmenSayfa(s, o.id)).join('') +
-      nobetSayfa(s) + genelSayfa(s));
+      nobetSayfa(s) + genelSayfa(s) + adaletSayfa(s));
   }
 
   function puantajPdf(secenek) { return sayfaSar(puantajSayfa(Store.get(), secenek)); }
   function vekaletPdf(v) { return sayfaSar(vekaletSayfa(Store.get(), v)); }
 
   global.Rapor = {
-    ogretmenPdf, sinifPdf, nobetPdf, genelPdf, puantajPdf, vekaletPdf,
+    ogretmenPdf, sinifPdf, nobetPdf, genelPdf, adaletPdf, puantajPdf, vekaletPdf, enKotuPdf,
     topluOgretmenPdf, topluSinifPdf, hepsiPdf,
-    ogretmenSayfa, sinifSayfa, nobetSayfa, puantajSayfa, vekaletSayfa,
+    ogretmenSayfa, sinifSayfa, nobetSayfa, adaletSayfa, adaletVerisi, puantajSayfa, vekaletSayfa,
+    enKotuProgramlar, enKotuOzetSayfa,
+    excelXml, eOkulCsv,
     onayBloku, sayfaSar, bugun,
   };
 

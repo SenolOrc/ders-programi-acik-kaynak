@@ -7,8 +7,8 @@
 
   const TERCIH = [
     { deger: 'yok', ad: 'Farketmez' },
-    { deger: 'sabah', ad: 'Sabah saatleri' },
-    { deger: 'ogleden_sonra', ad: 'Öğleden sonra' },
+    { deger: 'sabah', ad: 'Sabahları dolu olsun (öğleden önce)' },
+    { deger: 'ogleden_sonra', ad: 'Öğleden sonra dolu olsun' },
   ];
 
   const NOBET_SECIM = [
@@ -47,6 +47,7 @@
       if ((k.kapaliGunler || []).length) kisitOzet.push('Kapalı: ' + k.kapaliGunler.map(d => G[d].slice(0, 3)).join(','));
       if (typeof k.bosGunIstegi === 'number') kisitOzet.push('Boş gün: ' + G[k.bosGunIstegi].slice(0, 3) + (k.bosGunKesin === false ? ' (tercih)' : ''));
       if (k.tercih && k.tercih !== 'yok') kisitOzet.push(k.yogunluk==='ilk'?'İlk dersler dolu':k.yogunluk==='son'?'Son dersler dolu':k.tercih === 'sabah' ? 'Sabahçı' : 'Öğleden sonracı');
+      if (k.yasalKoruma) kisitOzet.unshift('🛡️ ' + (k.yasalGerekce || 'Yasal koruma'));
       if ((k.kapaliSaatler || []).length) kisitOzet.push(k.kapaliSaatler.length + ' kapalı saat');
       if (k.maxGunlukSaat) kisitOzet.push('Gün max ' + k.maxGunlukSaat);
 
@@ -179,9 +180,43 @@
       izgara.appendChild(tr);
     });
 
+    const YASAL_GEREKCELER = [
+      { deger: '', ad: '— gerekçe seçin —' },
+      { deger: 'Engelli öğretmen', ad: 'Engelli öğretmen (MEB Md. 12)' },
+      { deger: 'Engelli yakını', ad: 'Engelli yakını bakım hakkı (MEB Md. 12)' },
+      { deger: 'Süt izni', ad: 'Süt izni (657 SK Md. 104)' },
+      { deger: 'Başka okul / BTR', ad: 'Başka okul / BTR görevlendirmesi' },
+      { deger: 'Koordinatörlük', ad: 'İşletme koordinatörlüğü / İBE' },
+      { deger: 'Yüksek lisans / Doktora', ad: 'Yüksek lisans / Doktora izni' },
+      { deger: 'Diğer resmi mazeret', ad: 'Diğer resmi mazeret' },
+    ];
+
+    let kisaAdet = Math.min(2, maxH);
+    const izgarayiYenile = () => {
+      hucreler.forEach((td, i) => {
+        const d = Math.floor(i / maxH), h = i % maxH;
+        td.className = yerel.kapaliSaatler.some(k => k[0] === d && k[1] === h) ? 'kapali' : 'acik';
+      });
+    };
+    const aralikKapat = (bas, bit) => {
+      G.forEach((g, d) => {
+        for (let h = Math.max(0, bas); h < Math.min(maxH, bit); h++) {
+          if (!yerel.kapaliSaatler.some(k => k[0] === d && k[1] === h)) yerel.kapaliSaatler.push([d, h]);
+        }
+      });
+      izgarayiYenile();
+    };
+
     const govde = el('div', {},
-      alan('Görev', secim([{deger:'',ad:'Öğretmen'}, ...Store.IDARI_GOREVLER.map(ad => ({deger:ad,ad}))],
-        gorev, v => { gorev = v; }), 'İdareciye haftalık ders yükünü dağıtım ekranından verin. 2, 4, 6 veya daha fazla saat seçebilirsiniz.'),
+      el('div', { class: 'satir' },
+        alan('Görev', secim([{deger:'',ad:'Öğretmen'}, ...Store.IDARI_GOREVLER.map(ad => ({deger:ad,ad}))],
+          gorev, v => { gorev = v; }), 'İdareciye haftalık ders yükünü dağıtım ekranından verin. 2, 4, 6 veya daha fazla saat seçebilirsiniz.', 'g2'),
+        alan('Katman 1 — Yasal Koruma (Dokunulmaz)',
+          el('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px', paddingTop: '4px' } },
+            onayKutu('🛡️ Yasal koruma altında (otomatik gevşetilmez)', !!yerel.yasalKoruma, v => { yerel.yasalKoruma = v; }),
+            secim(YASAL_GEREKCELER, yerel.yasalGerekce || '', v => { yerel.yasalGerekce = v; if (v) yerel.yasalKoruma = true; })),
+          'Engelli, süt izni ve resmi görevlendirme kısıtları hiçbir gevşetme adımında bozulmaz.', 'g2'),
+      ),
       el('div', { class: 'satir' },
         alan('Okula hiç gelmediği gün(ler)',
           el('div', { style: { display: 'flex', gap: '11px', flexWrap: 'wrap', paddingTop: '4px' } },
@@ -202,7 +237,7 @@
             yerel.bosGunKesin === false ? 'tercih' : 'kesin',
             v => { yerel.bosGunKesin = v === 'kesin'; }), null, 'g1'),
         alan('Ders saati tercihi',
-          secim([...TERCIH,{deger:'ilk',ad:'Sabah ilk dersler dolu'},{deger:'son',ad:'Son dersler dolu'}], yerel.yogunluk || yerel.tercih || 'yok', v => {
+          secim([...TERCIH,{deger:'ilk',ad:'Sabah ilk dersler dolu (1. ders)'},{deger:'son',ad:'Son dersler dolu olsun'}], yerel.yogunluk || yerel.tercih || 'yok', v => {
             yerel.yogunluk = ['ilk','son'].includes(v)?v:null;
             yerel.tercih = v==='ilk'?'sabah':v==='son'?'ogleden_sonra':v;
           }), null, 'g2'),
@@ -228,25 +263,29 @@
         el('label', {}, 'Kapalı saatler (kırmızı = o saatte ders verilemez)'),
         el('div', { style: { display: 'flex', gap: '10px', alignItems: 'flex-start' } },
           izgara,
-          el('div', {},
+          el('div', { style: { display: 'flex', flexDirection: 'column', gap: '5px', minWidth: '185px' } },
+            el('div', { style: { display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px' } },
+              el('span', {}, 'Kapatılacak saat:'),
+              secim(Array.from({ length: Math.min(5, maxH) }, (_, idx) => ({ deger: String(idx + 1), ad: (idx + 1) + ' saat' })),
+                String(kisaAdet), v => { kisaAdet = Number(v) || 2; }, { style: 'width:82px;padding:3px 6px' })),
             el('button', {
-              class: 'btn kucuk', style: { marginBottom: '5px', display: 'block' }, onclick: () => {
-                yerel.kapaliSaatler = []; hucreler.forEach(td => td.className = 'acik');
-              }
-            }, 'Hepsini aç'),
+              class: 'btn kucuk', onclick: () => aralikKapat(0, kisaAdet),
+            }, '🌅 İlk saatleri kapat (çocuk / süt izni)'),
             el('button', {
-              class: 'btn kucuk', style: { display: 'block' }, onclick: () => {
-                // sabah saatlerini kapat (öğle arasından öncesi)
+              class: 'btn kucuk', onclick: () => aralikKapat(maxH - kisaAdet, maxH),
+            }, '🌇 Son saatleri kapat'),
+            el('button', {
+              class: 'btn kucuk', onclick: () => {
                 const sinir = s.ayarlar.ogleArasiSonrasi || Math.ceil(maxH / 2);
-                yerel.kapaliSaatler = [];
-                G.forEach((g, d) => { for (let h = 0; h < sinir; h++) yerel.kapaliSaatler.push([d, h]); });
-                hucreler.forEach((td, i) => {
-                  const d = Math.floor(i / maxH), h = i % maxH;
-                  td.className = h < sinir ? 'kapali' : 'acik';
-                });
+                aralikKapat(sinir, maxH);
               }
-            }, 'Sabahları kapat'))),
-        el('div', { class: 'ipucu' }, 'Hücrelere tıklayarak açıp kapatabilirsiniz.')),
+            }, '☀️ Sabahları dolu (öğleden sonrayı kapat)'),
+            el('button', {
+              class: 'btn kucuk', onclick: () => {
+                yerel.kapaliSaatler = []; izgarayiYenile();
+              }
+            }, '🔓 Hepsini aç'))),
+        el('div', { class: 'ipucu' }, 'Kısa yollar mevcut seçiminizi silmez; hücrelere tıklayarak istediğiniz ekstra saatleri tek tek açıp kapatabilirsiniz.')),
     );
 
     modal('Görev ve Kısıtlar — ' + o.ad, govde, [
@@ -311,6 +350,22 @@
     const eslemeKutu = el('div', { class: 'satir' },
       ALANLAR.map(a => alan(a.ad,
         secim(secenekler, String(eslesme[a.k]), v => { eslesme[a.k] = Number(v); }), null, 'g2')));
+
+    let kisaAdet = Math.min(2, maxH);
+    const izgarayiYenile = () => {
+      hucreler.forEach((td, i) => {
+        const d = Math.floor(i / maxH), h = i % maxH;
+        td.className = yerel.kapaliSaatler.some(k => k[0] === d && k[1] === h) ? 'kapali' : 'acik';
+      });
+    };
+    const aralikKapat = (bas, bit) => {
+      G.forEach((g, d) => {
+        for (let h = Math.max(0, bas); h < Math.min(maxH, bit); h++) {
+          if (!yerel.kapaliSaatler.some(k => k[0] === d && k[1] === h)) yerel.kapaliSaatler.push([d, h]);
+        }
+      });
+      izgarayiYenile();
+    };
 
     const govde = el('div', {},
       el('div', { class: 'uyari bilgi', html:

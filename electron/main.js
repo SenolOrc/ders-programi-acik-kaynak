@@ -26,6 +26,7 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
       spellcheck: false,
     },
   });
@@ -173,6 +174,7 @@ ipcMain.handle('project:saveAs', async (_e, { data, suggestedName }) => {
   if (res.canceled || !res.filePath) return { ok: false, canceled: true };
   try {
     atomicSave(res.filePath, data);
+    allowShellPath(res.filePath);
     return { ok: true, path: res.filePath };
   } catch (err) {
     return { ok: false, error: String(err.message || err) };
@@ -253,6 +255,7 @@ ipcMain.handle('file:saveText', async (_e, { text, defaultName, ext }) => {
     // Excel'in Türkçe karakterleri doğru açması için BOM eklenir
     const bom = uzanti === 'csv' ? '﻿' : '';
     fs.writeFileSync(res.filePath, bom + String(text == null ? '' : text), 'utf8');
+    allowShellPath(res.filePath);
     return { ok: true, path: res.filePath };
   } catch (err) {
     return { ok: false, error: String(err.message || err) };
@@ -263,16 +266,31 @@ ipcMain.handle('file:saveText', async (_e, { text, defaultName, ext }) => {
  *  PDF üretimi
  * ---------------------------------------------------------------- */
 
-async function htmlToPdfBuffer(html, options = {}) {
-  const win = new BrowserWindow({
+const allowedShellPaths = new Set();
+function allowShellPath(p) {
+  if (typeof p === 'string' && p.trim()) allowedShellPaths.add(path.resolve(p));
+}
+function isAllowedShellPath(p) {
+  if (typeof p !== 'string' || !p.trim()) return false;
+  const resolved = path.resolve(p);
+  if (resolved === path.resolve(BACKUP_DIR())) return true;
+  return allowedShellPaths.has(resolved);
+}
+
+function createPdfWindow() {
+  return new BrowserWindow({
     show: false,
-    webPreferences: { offscreen: true, contextIsolation: true, nodeIntegration: false, javascript: true },
+    webPreferences: { offscreen: true, contextIsolation: true, nodeIntegration: false, sandbox: true, javascript: false },
   });
+}
+
+async function htmlToPdfBuffer(html, options = {}, sharedWin = null) {
+  const win = sharedWin || createPdfWindow();
+  const tmp = path.join(os.tmpdir(), 'dp-print-' + Date.now() + '-' + Math.random().toString(36).slice(2) + '.html');
   try {
-    const tmp = path.join(os.tmpdir(), 'dp-print-' + Date.now() + '-' + Math.random().toString(36).slice(2) + '.html');
     fs.writeFileSync(tmp, html, 'utf8');
     await win.loadFile(tmp);
-    await new Promise(r => setTimeout(r, 260));
+    await new Promise(r => setTimeout(r, 120));
     const buf = await win.webContents.printToPDF({
       landscape: options.landscape !== false,
       printBackground: true,
@@ -280,10 +298,10 @@ async function htmlToPdfBuffer(html, options = {}) {
       margins: { marginType: 'custom', top: 0.3, bottom: 0.3, left: 0.3, right: 0.3 },
       preferCSSPageSize: true,
     });
-    try { fs.unlinkSync(tmp); } catch (_) {}
     return buf;
   } finally {
-    if (!win.isDestroyed()) win.destroy();
+    try { fs.unlinkSync(tmp); } catch (_) {}
+    if (!sharedWin && !win.isDestroyed()) win.destroy();
   }
 }
 
@@ -291,13 +309,14 @@ async function htmlToPdfBuffer(html, options = {}) {
 ipcMain.handle('pdf:saveSingle', async (_e, { html, defaultName, landscape }) => {
   const res = await dialog.showSaveDialog(mainWindow, {
     title: 'PDF Kaydet',
-    defaultPath: path.join(app.getPath('documents'), (defaultName || 'cikti') + '.pdf'),
+    defaultPath: path.join(app.getPath('documents'), safeFileName(defaultName || 'cikti') + '.pdf'),
     filters: [{ name: 'PDF', extensions: ['pdf'] }],
   });
   if (res.canceled || !res.filePath) return { ok: false, canceled: true };
   try {
     const buf = await htmlToPdfBuffer(html, { landscape });
     fs.writeFileSync(res.filePath, buf);
+    allowShellPath(res.filePath);
     return { ok: true, path: res.filePath };
   } catch (err) {
     return { ok: false, error: String(err.message || err) };
@@ -311,21 +330,26 @@ ipcMain.handle('pdf:saveMany', async (_e, { items, folderName, landscape }) => {
     properties: ['openDirectory', 'createDirectory'],
   });
   if (res.canceled || !res.filePaths.length) return { ok: false, canceled: true };
-  const target = path.join(res.filePaths[0], folderName || ('DersProgrami-' + new Date().toISOString().slice(0, 10)));
+  const safeFolder = safeFileName(folderName || ('DersProgrami-' + new Date().toISOString().slice(0, 10)));
+  const target = path.join(res.filePaths[0], safeFolder);
   ensureDir(target);
   const written = [];
+  const win = createPdfWindow();
   try {
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
-      const buf = await htmlToPdfBuffer(it.html, { landscape });
+      const buf = await htmlToPdfBuffer(it.html, { landscape }, win);
       const file = path.join(target, pdfName(it, i));
       fs.writeFileSync(file, buf);
       written.push(file);
       send('pdf:progress', { current: i + 1, total: items.length, name: it.name });
     }
+    allowShellPath(target);
     return { ok: true, folder: target, files: written };
   } catch (err) {
     return { ok: false, error: String(err.message || err), folder: target, files: written };
+  } finally {
+    if (!win.isDestroyed()) win.destroy();
   }
 });
 
@@ -333,12 +357,13 @@ ipcMain.handle('pdf:saveMany', async (_e, { items, folderName, landscape }) => {
 ipcMain.handle('pdf:toTemp', async (_e, { items, landscape }) => {
   const target = fs.mkdtempSync(path.join(os.tmpdir(), 'ders-programi-wa-'));
   const out = [];
+  const win = createPdfWindow();
   try {
     if (!items.length || items.some(it => !it.key) || new Set(items.map(it => it.key)).size !== items.length)
       throw new Error('Geçersiz veya yinelenen öğretmen kodu.');
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
-      const buf = await htmlToPdfBuffer(it.html, { landscape });
+      const buf = await htmlToPdfBuffer(it.html, { landscape }, win);
       const file = path.join(target, pdfName(it, i));
       fs.writeFileSync(file, buf);
       out.push({ key: it.key, name: it.name, path: file });
@@ -350,24 +375,31 @@ ipcMain.handle('pdf:toTemp', async (_e, { items, landscape }) => {
     for (const f of out) { try { fs.unlinkSync(f.path); } catch (_) {} }
     try { fs.rmdirSync(target); } catch (_) {}
     return { ok: false, error: String(err.message || err) };
+  } finally {
+    if (!win.isDestroyed()) win.destroy();
   }
 });
 
 ipcMain.handle('shell:openPath', async (_e, p) => {
-  await shell.openPath(p);
+  if (!isAllowedShellPath(p)) return { ok: false, error: 'İzin verilmeyen dosya yolu.' };
+  await shell.openPath(path.resolve(p));
   return { ok: true };
 });
 
 ipcMain.handle('shell:showItem', async (_e, p) => {
-  shell.showItemInFolder(p);
+  if (!isAllowedShellPath(p)) return { ok: false, error: 'İzin verilmeyen dosya yolu.' };
+  shell.showItemInFolder(path.resolve(p));
   return { ok: true };
 });
 
 /** Yazdırma önizlemesi: HTML'i gizli pencerede açıp yazıcıya gönder */
 ipcMain.handle('print:html', async (_e, { html, landscape }) => {
-  const win = new BrowserWindow({ show: false, webPreferences: { contextIsolation: true } });
+  const win = new BrowserWindow({
+    show: false,
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, javascript: false },
+  });
+  const tmp = path.join(os.tmpdir(), 'dp-yazdir-' + Date.now() + '-' + Math.random().toString(36).slice(2) + '.html');
   try {
-    const tmp = path.join(os.tmpdir(), 'dp-yazdir-' + Date.now() + '.html');
     fs.writeFileSync(tmp, html, 'utf8');
     await win.loadFile(tmp);
     await new Promise(r => setTimeout(r, 250));
@@ -375,11 +407,11 @@ ipcMain.handle('print:html', async (_e, { html, landscape }) => {
       win.webContents.print({ silent: false, printBackground: true, landscape: landscape !== false },
         (success) => resolve(success));
     });
-    try { fs.unlinkSync(tmp); } catch (_) {}
     return { ok };
   } catch (err) {
     return { ok: false, error: String(err.message || err) };
   } finally {
+    try { fs.unlinkSync(tmp); } catch (_) {}
     if (!win.isDestroyed()) win.destroy();
   }
 });
