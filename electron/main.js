@@ -278,6 +278,7 @@ function isAllowedShellPath(p) {
 }
 
 function createPdfWindow() {
+  if (typeof BrowserWindow !== 'function') return null;
   return new BrowserWindow({
     show: false,
     webPreferences: { offscreen: true, contextIsolation: true, nodeIntegration: false, sandbox: true, javascript: false },
@@ -349,7 +350,7 @@ ipcMain.handle('pdf:saveMany', async (_e, { items, folderName, landscape }) => {
   } catch (err) {
     return { ok: false, error: String(err.message || err), folder: target, files: written };
   } finally {
-    if (!win.isDestroyed()) win.destroy();
+    if (win && !win.isDestroyed()) win.destroy();
   }
 });
 
@@ -376,7 +377,7 @@ ipcMain.handle('pdf:toTemp', async (_e, { items, landscape }) => {
     try { fs.rmdirSync(target); } catch (_) {}
     return { ok: false, error: String(err.message || err) };
   } finally {
-    if (!win.isDestroyed()) win.destroy();
+    if (win && !win.isDestroyed()) win.destroy();
   }
 });
 
