@@ -385,12 +385,13 @@
 
         if (hucre) {
           const ders = Store.ders(hucre.dersId);
-          const renk = (ders && ders.renk) || '#94a3b8';
+          const rehMi = !!(ders && Store.rehberlikDersiMi && Store.rehberlikDersiMi(ders));
+          const renk = rehMi ? '#0d9488' : ((ders && ders.renk) || '#94a3b8');
           td.appendChild(el('div', {
             class: 'hucre',
             style: { background: renk + '22', borderLeft: '3px solid ' + renk },
           },
-            el('div', { class: 'd', text: ders ? (ders.kisa || ders.ad) : '?' }),
+            el('div', { class: 'd', text: (rehMi ? '🧭 ' : '') + (ders ? (ders.kisa || ders.ad) : '?') }),
             el('div', { class: 'o', text: Store.ogretmenAdi(hucre.ogretmenId) }),
             hucre.derslikId ? el('div', { class: 'r', text: Store.derslik(hucre.derslikId)?.ad || '' }) : null));
           if (kilitli) td.appendChild(el('span', { class: 'kilit-ikon', 'aria-label': 'Kilitli' }, '🔒'));
@@ -439,7 +440,10 @@
 
     const sinifKilitSay = (s.kilitler || []).filter(k => k.startsWith(sinifId + '|')).length;
     const toplamKilitSay = (s.kilitler || []).length;
-    return kart(sinif.ad + ' — Ders Programı', el('div', {}, t, dersOzet),
+    const rehOgrAd = sinif.rehberOgretmenId ? Store.ogretmenAdi(sinif.rehberOgretmenId) : null;
+    const rehBilgi = rehOgrAd ? el('div', { style: { marginBottom: '8px' } },
+      el('span', { class: 'etiket yesil' }, '🧭 Sınıf Rehber Öğretmeni: ' + rehOgrAd)) : null;
+    return kart(sinif.ad + ' — Ders Programı', el('div', {}, rehBilgi, t, dersOzet),
       [el('button', { class: 'btn kucuk', disabled: !sinifKilitSay, onclick: () => onay('<b>' + UI.esc(sinif.ad) + '</b> sınıfındaki ' + sinifKilitSay + ' kilit açılacak. Devam edilsin mi?', () => { Store.guncelle(st => { st.kilitler = (st.kilitler || []).filter(k => !k.startsWith(sinifId + '|')); }); bildir(sinif.ad + ' kilitleri açıldı.', 'iyi'); yenile(); }, 'Sınıf Kilitlerini Aç') }, '🔓 Bu Sınıfın Kilitlerini Aç' + (sinifKilitSay ? ' (' + sinifKilitSay + ')' : '')),
        el('button', { class: 'btn kirmizi kucuk', disabled: !toplamKilitSay, onclick: () => onay('Tüm okuldaki <b>' + toplamKilitSay + '</b> kilit açılacak. Devam edilsin mi?', () => { Store.guncelle(st => { st.kilitler = []; }); bildir('Tüm okul kilitleri açıldı.', 'iyi'); yenile(); }, 'Tüm Kilitleri Aç') }, '🔓 Tüm Okulu Aç' + (toplamKilitSay ? ' (' + toplamKilitSay + ')' : ''))]);
   }
@@ -533,10 +537,11 @@
         const kapaliMi = kapaliSaatler.some(([gd, gh]) => gd === d && gh === c.saat);
         if (v) {
           const ders = Store.ders(v.dersId);
-          const renk = (ders && ders.renk) || '#94a3b8';
+          const rehMi = !!(ders && Store.rehberlikDersiMi && Store.rehberlikDersiMi(ders));
+          const renk = rehMi ? '#0d9488' : ((ders && ders.renk) || '#94a3b8');
           td.appendChild(el('div', { class: 'hucre', style: { background: renk + '22', borderLeft: '3px solid ' + renk, height: '100%' } },
             el('div', { class: 'd', text: Store.sinifAdi(v.sinifId) }),
-            el('div', { class: 'o', text: ders ? (ders.kisa || ders.ad) : '' }),
+            el('div', { class: 'o', text: (rehMi ? '🧭 ' : '') + (ders ? (ders.kisa || ders.ad) : '') }),
             v.derslikId ? el('div', { class: 'r', text: Store.derslik(v.derslikId)?.ad || '' }) : null));
         } else if (kapaliMi) {
           td.appendChild(el('div', { class: 'hucre', style: { color: '#64748b', fontSize: '11px', fontStyle: 'italic' } }, 'Kapalı / İzinli'));
@@ -552,9 +557,11 @@
     }
 
     const yerAd = nobet && nobet.yerId ? ((s.nobet.yerler.find(y => y.id === nobet.yerId) || {}).ad || '') : '';
+    const rehSinif = (s.siniflar || []).find(c => c.rehberOgretmenId === ogretmenId);
     const bilgi = el('div', { style: { marginTop: '10px', display: 'flex', gap: '8px', flexWrap: 'wrap' } },
       el('span', { class: 'etiket mavi' }, 'Haftalık ' + toplam + ' saat'),
       o.brans ? el('span', { class: 'etiket gri' }, o.brans) : null,
+      rehSinif ? el('span', { class: 'etiket yesil' }, '🧭 Sınıf Rehberi: ' + rehSinif.ad) : null,
       nobet ? el('span', { class: 'etiket sari' }, 'Nöbet: ' + G[nobet.gun] + (yerAd ? ' — ' + yerAd : '')) : null,
       o.nobetTutmaz ? el('span', { class: 'etiket kirmizi' }, 'Nöbet tutmaz') : null);
 
@@ -635,14 +642,245 @@
     yenile();
   }
 
+  function ogretmenImza(st, oid) {
+    const G = (st.ayarlar.gunler || []).length;
+    const parcalar = [];
+    for (let d = 0; d < G; d++) {
+      for (const c of (st.siniflar || [])) {
+        (st.program?.[c.id]?.[d] || []).forEach((x, h) => {
+          if (x && (x.ogretmenId === oid || (x.ekOgretmenIds || []).includes(oid))) {
+            parcalar.push(d + ':' + h + ':' + c.id + ':' + x.dersId);
+          }
+        });
+      }
+    }
+    const nb = st.nobet?.atama?.[oid]?.gun;
+    return (nb != null ? 'nb=' + nb : 'nb=-') + '|' + parcalar.sort().join(',');
+  }
+
+  function kompaktOgrTablo(st, ogretmenId, digerSt, mod) {
+    const G = st.ayarlar.gunler || [];
+    const o = (st.ogretmenler || []).find(x => x.id === ogretmenId) || Store.ogretmen(ogretmenId);
+    if (!o) return el('div', {}, 'Öğretmen bulunamadı.');
+    const cetvel = Store.ogretmenSaatleri(st, ogretmenId);
+    const digerCetvel = digerSt ? Store.ogretmenSaatleri(digerSt, ogretmenId) : [];
+    // İki programın saat sayısını hizala ki yan yana tam karşılaştırılsın
+    const maxSaatSay = Math.max(cetvel.length, digerCetvel.length, st.ayarlar.ogretimSekli === 'ikili' ? 0 : (st.ayarlar.maxGunlukSaat || 8));
+    const tamCetvel = cetvel.length >= maxSaatSay ? cetvel : (
+      st.ayarlar.ogretimSekli === 'ikili' ? cetvel : Store.saatCetveli('sabah', st).slice(0, maxSaatSay).map((z, saat) => ({
+        ...z, saat, grup: 'sabah', gunler: G.map((_, g) => (cetvel[saat] && cetvel[saat].gunler[g]) || null),
+      }))
+    );
+    const H = tamCetvel.length;
+    const nobet = st.nobet?.atama?.[ogretmenId];
+    const kapaliSaatler = (o.kisitlar && o.kisitlar.kapaliSaatler) || [];
+    const dolu = G.map((_, d) => tamCetvel.map(x => x.gunler[d]));
+
+    const digerHucre = (d, saatNo, grup) => {
+      if (!digerSt) return null;
+      for (const c of (digerSt.siniflar || [])) {
+        if (digerSt.ayarlar.ogretimSekli === 'ikili' && (c.grup || 'sabah') !== grup) continue;
+        const x = digerSt.program?.[c.id]?.[d]?.[saatNo];
+        if (x && (x.ogretmenId === ogretmenId || (x.ekOgretmenIds || []).includes(ogretmenId))) {
+          return { sinifId: c.id, dersId: x.dersId };
+        }
+      }
+      return null;
+    };
+
+    const span = G.map(() => new Int8Array(H));
+    for (let d = 0; d < G.length; d++) {
+      let h = 0;
+      while (h < H) {
+        const v = dolu[d][h];
+        if (!v) { span[d][h] = 1; h++; continue; }
+        let len = 1;
+        while (h + len < H && ayniOgrBlok(v, dolu[d][h + len]) && (tamCetvel[h + len]?.grup === tamCetvel[h]?.grup)) len++;
+        span[d][h] = len;
+        for (let k = 1; k < len; k++) span[d][h + k] = 0;
+        h += len;
+      }
+    }
+
+    const t = el('table', { class: 'prog', style: { fontSize: '11px' } });
+    const thead = el('tr', {}, el('th', { class: 'saatBas', style: { width: '54px' } }, 'Saat'));
+    G.forEach(g => thead.appendChild(el('th', {}, g.slice(0, 3))));
+    t.appendChild(thead);
+
+    for (let h = 0; h < H; h++) {
+      const c = tamCetvel[h] || { bas: '', no: h + 1, saat: h, grup: 'sabah' };
+      const tr = el('tr', {}, el('td', { class: 'saatBas' + (st.ayarlar.ogleArasiSonrasi === h + 1 ? ' ogleCizgi' : '') },
+        el('div', {}, (c.no || (h + 1)) + '.'), el('div', { style: { fontSize: '9px' } }, c.bas || '')));
+      G.forEach((g, d) => {
+        if (span[d][h] === 0) return;
+        const rs = span[d][h];
+        const td = el('td', rs > 1 ? { rowspan: String(rs) } : {});
+        const v = dolu[d][h];
+        const kapaliMi = kapaliSaatler.some(([gd, gh]) => gd === d && gh === c.saat);
+        let farkli = false;
+        if (digerSt) {
+          for (let k = 0; k < rs; k++) {
+            const dk = digerHucre(d, (tamCetvel[h + k]?.saat ?? (h + k)), tamCetvel[h + k]?.grup || 'sabah');
+            const esles = (!v && !dk) || (v && dk && v.sinifId === dk.sinifId && v.dersId === dk.dersId);
+            if (!esles) { farkli = true; break; }
+          }
+        }
+        if (v) {
+          const ders = Store.ders(v.dersId);
+          const rehMi = !!(ders && Store.rehberlikDersiMi && Store.rehberlikDersiMi(ders));
+          const renk = rehMi ? '#0d9488' : ((ders && ders.renk) || '#94a3b8');
+          const vurgStyle = farkli
+            ? (mod === 'yeni'
+              ? { background: '#dcfce7', borderLeft: '3px solid #16a34a', outline: '1.5px solid #16a34a', height: '100%' }
+              : { background: '#fee2e2', borderLeft: '3px solid #dc2626', outline: '1px dashed #dc2626', height: '100%' })
+            : { background: renk + '22', borderLeft: '3px solid ' + renk, height: '100%' };
+          td.appendChild(el('div', { class: 'hucre', style: vurgStyle },
+            el('div', { class: 'd', text: Store.sinifAdi(v.sinifId) }),
+            el('div', { class: 'o', text: (rehMi ? '🧭 ' : '') + (ders ? (ders.kisa || ders.ad) : '') })));
+        } else if (kapaliMi) {
+          td.appendChild(el('div', { class: 'hucre', style: { color: '#64748b', fontSize: '9.5px', fontStyle: 'italic' } }, 'Kapalı'));
+        } else if (nobet && nobet.gun === d) {
+          td.classList.add('nobet-h');
+          td.appendChild(el('div', { class: 'hucre', style: { fontSize: '10px' } }, 'NÖBET'));
+        } else {
+          td.appendChild(el('div', { class: 'hucre', style: { color: '#cbd5e1' } }, '—'));
+        }
+        tr.appendChild(td);
+      });
+      t.appendChild(tr);
+    }
+    return t;
+  }
+
+  function ogretmenKarsilastirModal(eskiSt, yeniSt, baslangicOid, yenile, opt) {
+    const ayar = opt || {};
+    const degisenSet = new Set();
+    const tumOgrMap = new Map();
+    (eskiSt.ogretmenler || []).forEach(o => tumOgrMap.set(o.id, o));
+    (yeniSt.ogretmenler || []).forEach(o => { if (!tumOgrMap.has(o.id)) tumOgrMap.set(o.id, o); });
+    const tumOgr = Array.from(tumOgrMap.values());
+    tumOgr.forEach(o => {
+      if (ogretmenImza(eskiSt, o.id) !== ogretmenImza(yeniSt, o.id)) degisenSet.add(o.id);
+    });
+    const eskiRapor = eskiSt.program ? Rapor.enKotuProgramlar(eskiSt, 0) : { satirlar: [], ozet: null };
+    const yeniRapor = yeniSt.program ? Rapor.enKotuProgramlar(yeniSt, 0) : { satirlar: [], ozet: null };
+    const eskiMap = new Map(eskiRapor.satirlar.map(r => [r.id, r]));
+    const yeniMap = new Map(yeniRapor.satirlar.map(r => [r.id, r]));
+
+    // Seçicide önce hedef öğretmen ve değişen öğretmenler, sonra diğerleri
+    const siraliOgr = tumOgr.slice().sort((a, b) =>
+      (a.id === baslangicOid ? -2 : b.id === baslangicOid ? 2 : 0) ||
+      (degisenSet.has(b.id) ? 1 : 0) - (degisenSet.has(a.id) ? 1 : 0) ||
+      a.ad.localeCompare(b.ad, 'tr'));
+    const secenekler = siraliOgr.map(o => ({
+      deger: o.id,
+      ad: (degisenSet.has(o.id) ? '★ [Değişti] ' : '') + o.ad + (o.brans ? ' · ' + o.brans : ''),
+    }));
+
+    let aktifOid = (baslangicOid && tumOgrMap.has(baslangicOid))
+      ? baslangicOid
+      : (degisenSet.size ? Array.from(degisenSet)[0] : (tumOgr[0]?.id));
+    const icerikKutu = el('div');
+    const seciciEl = secim(secenekler, aktifOid, v => { aktifOid = v; ciz(); }, { style: 'min-width:300px' });
+    const cipKutu = el('div', { style: { display: 'flex', gap: '5px', flexWrap: 'wrap', marginBottom: '10px', alignItems: 'center' } });
+
+    const okulOzeti = () => {
+      if (!eskiRapor.ozet || !yeniRapor.ozet) return null;
+      const oO = eskiRapor.ozet, yO = yeniRapor.ozet;
+      const pill = (ad, a, b) => {
+        const renk = b < a ? '#15803d' : (b > a ? '#b91c1c' : '#334155');
+        return el('span', { class: 'etiket', style: { background: '#fff', border: '1px solid #cbd5e1', color: renk, fontWeight: '700' } },
+          ad + ': ' + a + ' → ' + b);
+      };
+      return el('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '6px' } },
+        pill('Normal Boşluklu', oO.normalBosluklu, yO.normalBosluklu),
+        pill('Boş Günü Kaçan', oO.bosGunKacan, yO.bosGunKacan),
+        pill('İlk/Son Kaçan', oO.tercihKacan, yO.tercihKacan),
+        pill('Nöbet < 4 Ders', oO.nobetAzDers, yO.nobetAzDers));
+    };
+
+    const cipleriCiz = () => {
+      UI.temizle(cipKutu);
+      const degisenList = siraliOgr.filter(o => degisenSet.has(o.id));
+      if (!degisenList.length) return;
+      cipKutu.appendChild(el('span', { style: { fontSize: '11.5px', fontWeight: '700', color: '#475569' } },
+        'Değişen öğretmenler (' + degisenList.length + '):'));
+      degisenList.slice(0, 12).forEach(o => {
+        const aktifMi = o.id === aktifOid;
+        cipKutu.appendChild(el('button', {
+          class: 'btn kucuk ' + (aktifMi ? 'ana' : ''),
+          style: { padding: '2px 8px', fontSize: '11px' },
+          onclick: () => { aktifOid = o.id; seciciEl.value = o.id; ciz(); },
+        }, (aktifMi ? '● ' : '') + o.ad));
+      });
+      if (degisenList.length > 12) {
+        cipKutu.appendChild(el('span', { style: { fontSize: '11px', color: 'var(--muted)' } },
+          '+' + (degisenList.length - 12) + ' kişi daha (üstteki listeden seçin)'));
+      }
+    };
+
+    const ciz = () => {
+      cipleriCiz();
+      UI.temizle(icerikKutu);
+      const rE = eskiMap.get(aktifOid) || { normalBosluk: 0, nbGun: '—', nbDers: 0, nbBosSaat: 0, sorunlar: [] };
+      const rY = yeniMap.get(aktifOid) || { normalBosluk: 0, nbGun: '—', nbDers: 0, nbBosSaat: 0, sorunlar: [] };
+      const buOgrDegisti = degisenSet.has(aktifOid);
+      const rozetler = (r) => el('div', { style: { display: 'flex', gap: '5px', flexWrap: 'wrap', marginBottom: '6px' } },
+        el('span', { class: 'etiket ' + (r.normalBosluk ? 'kirmizi' : 'yesil') }, 'Normal Boşluk: ' + r.normalBosluk + 's'),
+        el('span', { class: 'etiket gri' }, 'Nöbet: ' + r.nbGun + (r.nbGun !== 'Muaf' && r.nbGun !== '—' ? ' (' + r.nbDers + 'd/' + r.nbBosSaat + 'b)' : '')),
+        ...(r.sorunlar.length ? r.sorunlar.map(t => el('span', { class: 'etiket sari' }, t)) : [el('span', { class: 'etiket yesil' }, 'Temiz')]));
+
+      icerikKutu.appendChild(el('div', { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', alignItems: 'start' } },
+        el('div', { style: { border: '1px solid #cbd5e1', borderRadius: '8px', padding: '10px', background: '#fff' } },
+          el('div', { style: { fontWeight: '700', fontSize: '13px', marginBottom: '6px', color: '#475569' } }, '📌 ŞİMDİKİ PROGRAM (Mevcut — Henüz Değişmedi)'),
+          eskiSt.program ? rozetler(rE) : el('div', { class: 'uyari dikkat' }, 'Mevcut program yok.'),
+          eskiSt.program ? kompaktOgrTablo(eskiSt, aktifOid, yeniSt, 'eski') : null),
+        el('div', { style: { border: '2px solid #0284c7', borderRadius: '8px', padding: '10px', background: '#f8fafc' } },
+          el('div', { style: { fontWeight: '700', fontSize: '13px', marginBottom: '6px', color: '#0369a1' } }, '✨ DEĞİŞTİKTEN SONRAKİ PROGRAM (Önizleme — Yeşil = Değişen)'),
+          yeniSt.program ? rozetler(rY) : el('div', { class: 'uyari hata' }, 'Yeni program üretilemedi.'),
+          (!buOgrDegisti && degisenSet.size > 0)
+            ? el('div', { style: { fontSize: '11.5px', color: '#0369a1', background: '#e0f2fe', padding: '5px 8px', borderRadius: '6px', marginBottom: '6px' } },
+                'ℹ️ Bu öğretmenin kendi ders saatleri aynı kalıyor; yukarıdaki "Değişen öğretmenler" etiketlerinden değişen kişilere geçebilirsiniz.')
+            : null,
+          yeniSt.program ? kompaktOgrTablo(yeniSt, aktifOid, eskiSt, 'yeni') : null)));
+    };
+
+    const guvenlikBar = el('div', {
+      style: { background: '#f0f9ff', border: '1px solid #bae6fd', borderLeft: '4px solid #0284c7', borderRadius: '7px', padding: '8px 11px', marginBottom: '10px', fontSize: '12px', color: '#0c4a6e' },
+    },
+      el('div', { style: { fontWeight: '700' } },
+        '🛡️ Mevcut programınız HENÜZ DEĞİŞMEDİ — aşağıda Şimdiki ve Değiştikten Sonraki programı yan yana karşılaştırın; ancak "Beğendim — Şimdi Uygula"ya basarsanız uygulanır.'),
+      okulOzeti());
+
+    const ustSecim = el('div', { style: { display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap', marginBottom: '8px' } },
+      el('b', {}, 'Öğretmen seç (' + degisenSet.size + ' öğretmende değişiklik var):'),
+      seciciEl,
+      el('span', { style: { fontSize: '11.5px', color: 'var(--muted)' } }, 'Kırmızı kesikli = eski yer · Yeşil çerçeveli = yeni yer'));
+
+    ciz();
+    const uygulaFn = ayar.onUygula || (() => onizlemeyiUygula(yenile));
+    const reddetFn = ayar.onReddet || (() => onizlemeyiReddet(yenile));
+    modal(ayar.baslik || '🔍 Önce / Sonra Öğretmen Programı Karşılaştırması', el('div', {}, guvenlikBar, ustSecim, cipKutu, icerikKutu), [
+      { text: 'Kapat' },
+      { text: '↩️ Vazgeç — Eskisi Kalsın', sinif: 'kirmizi', onclick: reddetFn },
+      { text: '✅ Beğendim — Şimdi Uygula', sinif: 'ana', onclick: uygulaFn },
+    ], '96vw');
+  }
+
   /* ---- En kötü programlar toplu inceleme + Akıllı Düzeltme (Önizle / Uygula / Eskisi Kalsın) ---- */
   function enKotuIzgara(s, yenile) {
     const limit = gorunum.enKotuLimit ?? 10;
     const aktif = onarimOnizleme ? onarimOnizleme.yeniState : s;
     const { satirlar, ozet } = Rapor.enKotuProgramlar(aktif, limit);
     const kapsayici = el('div');
+    const degisenSet = new Set();
+    if (onarimOnizleme) {
+      (s.ogretmenler || []).forEach(o => {
+        if (ogretmenImza(s, o.id) !== ogretmenImza(onarimOnizleme.yeniState, o.id)) degisenSet.add(o.id);
+      });
+    }
 
-    // 1) Eğer kullanıcı "Düzelt"e bastıysa Önce → Sonra karşılaştırma + Onayla / Eskisi Kalsın çubuğu
+    // 1) Eğer kullanıcı önizleme ürettiyse Önce → Sonra karşılaştırma + Onayla / Eskisi Kalsın çubuğu
     if (onarimOnizleme) {
       const oO = onarimOnizleme.onceki.ozet;
       const yO = onarimOnizleme.yeni.ozet;
@@ -653,14 +891,15 @@
       };
       const uyumOnce = onarimOnizleme.seciciOnce ? Number(onarimOnizleme.seciciOnce.oran).toFixed(1) : '—';
       const uyumYeni = onarimOnizleme.seciciYeni ? Number(onarimOnizleme.seciciYeni.oran).toFixed(1) : '—';
+      const ilkKarsilastirId = onarimOnizleme.oneri?.ogretmenId || Array.from(degisenSet)[0] || satirlar[0]?.id;
       kapsayici.appendChild(el('div', {
         class: 'uyari bilgi',
         style: { borderLeft: '4px solid #0284c7', background: '#f0f9ff', padding: '12px 14px', marginBottom: '12px' }
       },
         el('div', { style: { fontWeight: '700', fontSize: '14px', marginBottom: '6px' } },
-          '🔎 Düzeltme Önizlemesi — ' + (onarimOnizleme.oneri?.baslik || '')),
+          '🔎 Önizleme Hazır (Henüz Uygulanmadı) — ' + (onarimOnizleme.oneri?.baslik || '')),
         el('div', { style: { fontSize: '12px', color: '#334155', marginBottom: '8px' } },
-          'Aşağıdaki tablo YENİ aday programın en kötü sonuçlarını gösterir. Beğenirseniz uygulayın; beğenmezseniz eski programınız hiç bozulmadan kalır.'),
+          degisenSet.size + ' öğretmenin programı değişecek. Canlı programınız hâlâ güvende — herhangi bir öğretmenin adına veya "Önce / Sonra Karşılaştır"a tıklayıp şimdiki ve sonraki halini yan yana görün.'),
         el('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '10px' } },
           degisim('Normal Boşluklu', oO.normalBosluklu, yO.normalBosluklu),
           degisim('Boş Günü Kaçan', oO.bosGunKacan, yO.bosGunKacan),
@@ -669,61 +908,87 @@
           el('span', { class: 'etiket', style: { background: '#fff', border: '1px solid #cbd5e1', color: '#0369a1', fontWeight: '700' } },
             'İstek Uyumu: %' + uyumOnce + ' → %' + uyumYeni)),
         el('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
-          el('button', { class: 'btn ana', onclick: () => onizlemeyiUygula(yenile) }, '✅ Beğendim — Yeni Programı Uygula'),
-          el('button', { class: 'btn kirmizi', onclick: () => onizlemeyiReddet(yenile) }, '↩️ Beğenmedim — Eskisi Kalsın'))));
+          ilkKarsilastirId ? el('button', {
+            class: 'btn', onclick: () => ogretmenKarsilastirModal(s, onarimOnizleme.yeniState, ilkKarsilastirId, yenile)
+          }, '🔍 Önce / Sonra Karşılaştır (' + degisenSet.size + ' kişi değişecek)') : null,
+          el('button', { class: 'btn ana', onclick: () => onizlemeyiUygula(yenile) }, '✅ Beğendim — Şimdi Uygula'),
+          el('button', { class: 'btn kirmizi', onclick: () => onizlemeyiReddet(yenile) }, '↩️ Vazgeç — Eskisi Kalsın'))));
     }
 
-    // 2) Akıllı Düzeltme Önerileri Kartı ("Şu öğretmeni böyle yaparsan program düzelir" + Düzelt düğmesi)
+    // 2) Akıllı Düzeltme Önerileri Kartı (Önce güvenle önizler, hiçbir şeyi değiştirmeden yan yana açar)
     const oneriler = global.Oneri?.enKotuOnarimOnerileri ? Oneri.enKotuOnarimOnerileri(aktif) : [];
     if (oneriler.length) {
+      const guvenlikNotu = el('div', {
+        style: { fontSize: '12px', color: '#166534', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '6px', padding: '7px 10px', marginBottom: '8px' },
+      }, '🛡️ "Önce / Sonra Gör" mevcut programınızı DEĞİŞTİRMEZ — önce şimdiki ve değiştikten sonraki öğretmen programını yan yana açar; beğenirseniz onaylarsınız.');
       const durumYaz = el('div', { style: { fontSize: '12px', color: '#0369a1', marginBottom: '8px', display: 'none' } });
       const oneriSatirlar = oneriler.map(on => {
-        const dBtn = el('button', {
-          class: 'btn ' + (on.ogretmenId ? 'ana ' : '') + 'kucuk',
-          disabled: onarimCalisiyor,
-          onclick: async () => {
-            if (onarimCalisiyor) return;
-            onarimCalisiyor = true;
-            dBtn.disabled = true; dBtn.textContent = '⏳ Düzeltiliyor...';
-            durumYaz.style.display = 'block';
-            durumYaz.textContent = '▶ Aday düzeltme deneniyor (eski programınız güvende): ' + on.baslik;
-            try {
-              const temel = onarimOnizleme ? onarimOnizleme.yeniState : s;
-              const sonuc = await Oneri.oneriDeneAsync(temel, on, {
-                limit: limit || 10,
-                toplamMs: 15000,
-                iyilestirmeMs: 8000,
-                onProgress: p => { if (p && p.mesaj) durumYaz.textContent = '▶ ' + p.mesaj; },
-              });
-              if (!sonuc.ok) {
-                bildir((sonuc.hatalar && sonuc.hatalar[0]) || 'Düzeltme uygulanamadı; eski program korundu.', 'hata', 5500);
-                return;
-              }
-              onarimOnizleme = {
-                oncekiRef: s,
-                yeniState: sonuc.adayState,
-                onceki: onarimOnizleme ? onarimOnizleme.onceki : sonuc.onceki,
-                yeni: sonuc.yeni,
-                seciciOnce: onarimOnizleme ? onarimOnizleme.seciciOnce : sonuc.seciciOnce,
-                seciciYeni: sonuc.seciciYeni,
-                oneri: on,
-              };
-              bildir('Yeni aday program hazır! Sonuçları inceleyip "Uygula" veya "Eskisi Kalsın" seçin.', 'iyi', 4500);
-            } catch (err) {
-              bildir(String(err.message || err), 'hata', 5000);
-            } finally {
-              onarimCalisiyor = false;
-              yenile();
+        const onizleCalistir = async (btnRef) => {
+          if (onarimCalisiyor) return;
+          onarimCalisiyor = true;
+          if (btnRef) { btnRef.disabled = true; btnRef.textContent = '⏳ Önizleme hazırlanıyor...'; }
+          durumYaz.style.display = 'block';
+          durumYaz.textContent = '▶ Değişiklik canlı programa dokunmadan kopyada deneniyor: ' + on.baslik;
+          let acilacak = null;
+          try {
+            const temel = onarimOnizleme ? onarimOnizleme.yeniState : s;
+            const sonuc = await Oneri.oneriDeneAsync(temel, on, {
+              limit: limit || 10,
+              toplamMs: 15000,
+              iyilestirmeMs: 8000,
+              onProgress: p => { if (p && p.mesaj) durumYaz.textContent = '▶ ' + p.mesaj; },
+            });
+            if (!sonuc.ok) {
+              bildir((sonuc.hatalar && sonuc.hatalar[0]) || 'Aday program kurulamadı; mevcut program korundu.', 'hata', 5500);
+              return;
             }
+            onarimOnizleme = {
+              oncekiRef: s,
+              yeniState: sonuc.adayState,
+              onceki: onarimOnizleme ? onarimOnizleme.onceki : sonuc.onceki,
+              yeni: sonuc.yeni,
+              seciciOnce: onarimOnizleme ? onarimOnizleme.seciciOnce : sonuc.seciciOnce,
+              seciciYeni: sonuc.seciciYeni,
+              oneri: on,
+            };
+            acilacak = on.ogretmenId || sonuc.yeni?.satirlar?.[0]?.id || null;
+          } catch (err) {
+            bildir(String(err.message || err), 'hata', 5000);
+          } finally {
+            onarimCalisiyor = false;
+            yenile();
+            if (acilacak !== null || onarimOnizleme) {
+              ogretmenKarsilastirModal(s, onarimOnizleme.yeniState, acilacak, yenile, {
+                baslik: '🔍 Önce / Sonra Karşılaştırma — ' + on.baslik,
+              });
+            }
+          }
+        };
+        const dBtn = el('button', {
+          class: 'btn ana kucuk',
+          disabled: onarimCalisiyor,
+          onclick: () => onizleCalistir(dBtn),
+        }, '🔍 Önce / Sonra Gör (Değiştirmez)');
+        const gorBtn = on.ogretmenId ? el('button', {
+          class: 'btn kucuk',
+          onclick: () => {
+            if (onarimOnizleme) ogretmenKarsilastirModal(s, onarimOnizleme.yeniState, on.ogretmenId, yenile);
+            else { gorunum = { ...gorunum, tip: 'ogretmen', id: on.ogretmenId }; yenile(); }
           },
-        }, '✨ Düzelt ve Önizle');
+        }, onarimOnizleme ? '🔍 Karşılaştır' : '👁️ Şimdiki Program') : null;
         return el('tr', {},
-          el('td', {}, el('b', {}, on.baslik), el('div', { style: { fontSize: '11.5px', color: 'var(--muted)', marginTop: '2px' } }, on.neden)),
+          el('td', {},
+            el('a', {
+              href: '#', style: { fontWeight: '700', color: '#0369a1', textDecoration: 'underline', cursor: 'pointer' },
+              title: 'Canlı programı değiştirmeden Önce / Sonra karşılaştırmasını aç',
+              onclick: (ev) => { ev.preventDefault(); onizleCalistir(dBtn); },
+            }, on.baslik),
+            el('div', { style: { fontSize: '11.5px', color: 'var(--muted)', marginTop: '2px' } }, on.neden)),
           el('td', { class: 'orta' }, el('span', { class: 'etiket mavi' }, on.etki)),
-          el('td', { class: 'sag' }, dBtn));
+          el('td', { class: 'sag', style: { whiteSpace: 'nowrap' } }, gorBtn, gorBtn ? ' ' : '', dBtn));
       });
-      kapsayici.appendChild(kart('💡 Akıllı Düzeltme Önerileri (Önce Önizle — Beğenmezsen Eskisi Kalsın)',
-        el('div', {}, durumYaz, tablo(['Önerilen Müdahale ve Gerekçe', { ad: 'Beklenen Etki', sinif: 'orta', genislik: '165px' }, { ad: '', genislik: '135px' }], oneriSatirlar))));
+      kapsayici.appendChild(kart('💡 Akıllı Düzeltme Önerileri (Değiştirmeden Önce Karşılaştırın)',
+        el('div', {}, guvenlikNotu, durumYaz, tablo(['Önerilen Müdahale ve Gerekçe (Tıklayıp Önizleyin)', { ad: 'Beklenen Etki', sinif: 'orta', genislik: '155px' }, { ad: '', genislik: '330px' }], oneriSatirlar))));
     }
 
     // 3) En Kötü Programlar Tablosu (Önizleme varsa YENİ aday programın en kötülerini gösterir!)
@@ -737,9 +1002,21 @@
       const nbTxt = (r.nbGun === 'Muaf' || r.nbGun === '—')
         ? r.nbGun
         : r.nbGun + ' (' + r.nbDers + 'd / ' + r.nbBosSaat + 'b)';
-      return el('tr', {},
+      const degisti = degisenSet.has(r.id);
+      const acOgretmen = () => {
+        if (onarimOnizleme) ogretmenKarsilastirModal(s, onarimOnizleme.yeniState, r.id, yenile);
+        else { gorunum = { ...gorunum, tip: 'ogretmen', id: r.id }; yenile(); }
+      };
+      return el('tr', degisti ? { style: { background: '#f0fdf4' } } : {},
         el('td', { class: 'orta' }, String(idx + 1)),
-        el('td', {}, el('b', {}, r.ad), el('div', { style: { fontSize: '11px', color: 'var(--muted)' } }, r.brans || '')),
+        el('td', {},
+          el('a', {
+            href: '#', style: { fontWeight: '700', color: '#0369a1', textDecoration: 'underline', cursor: 'pointer' },
+            title: onarimOnizleme ? 'Önce / Sonra karşılaştırmasını aç' : 'Öğretmen programını aç',
+            onclick: (ev) => { ev.preventDefault(); acOgretmen(); },
+          }, r.ad),
+          degisti ? el('span', { class: 'etiket yesil', style: { marginLeft: '6px' } }, 'Değişti') : null,
+          el('div', { style: { fontSize: '11px', color: 'var(--muted)' } }, r.brans || '')),
         el('td', { class: 'orta' }, r.yuk + 's'),
         el('td', { class: 'orta' }, r.normalBosluk
           ? el('span', { class: 'etiket kirmizi' }, r.normalBosluk + 's')
@@ -749,9 +1026,11 @@
           ? el('div', { style: { display: 'flex', gap: '4px', flexWrap: 'wrap' } },
               r.sorunlar.map(t => el('span', { class: 'etiket ' + (t.includes('Normal') || t.includes('kaçtı') || t.includes('0 ders') ? 'kirmizi' : 'sari') }, t)))
           : el('span', { class: 'etiket yesil' }, 'Temiz / Dengeli')),
-        el('td', { class: 'sag' }, el('button', {
-          class: 'btn kucuk', onclick: () => { gorunum = { ...gorunum, tip: 'ogretmen', id: r.id }; yenile(); }
-        }, 'Programı Aç')));
+        el('td', { class: 'sag', style: { whiteSpace: 'nowrap' } },
+          el('button', {
+            class: 'btn ' + (onarimOnizleme ? 'ana ' : '') + 'kucuk',
+            onclick: acOgretmen,
+          }, onarimOnizleme ? '🔍 Önce / Sonra' : 'Programı Aç')));
     });
 
     const aksiyonlar = [];
@@ -767,7 +1046,7 @@
       }, '📄 En Kötüleri PDF İndir'));
     }
 
-    kapsayici.appendChild(kart((onarimOnizleme ? '🔎 Aday Program — ' : '⚠️ ') + 'En Kötü Programlar (Öncelikli İnceleme Sırası)',
+    kapsayici.appendChild(kart((onarimOnizleme ? '🔎 Aday Program — ' : '⚠️ ') + 'En Kötü Programlar (Öğretmen adına tıklayarak inceleyin)',
       el('div', {}, ozetKart,
         tablo([
           { ad: '#', sinif: 'orta', genislik: '36px' },
@@ -776,7 +1055,7 @@
           { ad: 'Normal Boş', sinif: 'orta', genislik: '82px' },
           { ad: 'Nöbet (Ders/Boş)', sinif: 'orta', genislik: '140px' },
           'Tespit Edilen Durumlar',
-          { ad: '', genislik: '105px' },
+          { ad: '', genislik: '130px' },
         ], rows)), aksiyonlar, true));
 
     return kapsayici;
@@ -785,6 +1064,7 @@
   /* ---- Çakışma denetimi ---- */
   function cakismaKontrol(s){return Yayin.denetle(s);}
 
+  V.ogretmenKarsilastirModal = ogretmenKarsilastirModal;
   V._ogretmenTablosu = ogretmenTablosu;
   V._maxSaat = maxSaat;
   V._sonRapor = () => sonRapor;

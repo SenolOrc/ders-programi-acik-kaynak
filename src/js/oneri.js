@@ -436,8 +436,9 @@
       try { a.uygula(st); } catch (_) { continue; }
       const r = await coz(st, true);
       const m = olc(r);
+      const adayState = r && r.program ? Object.assign({}, JSON.parse(JSON.stringify(st)), { program: r.program }) : null;
       sonuclar.push({
-        aday: a, olcum: m,
+        aday: a, olcum: m, adayState,
         kazanc: taban.puan - m.puan,
         fark: {
           yerlesemeyen: taban.yerlesemeyen - m.yerlesemeyen,
@@ -472,12 +473,15 @@
         try { c.aday.uygula(st); } catch (_) { continue; }
         const r = await coz(st, true);
         const m = olc(r);
-        if (!enIyi || m.puan < enIyi.olcum.puan) enIyi = { aday: c.aday, olcum: m, st };
+        if (!enIyi || m.puan < enIyi.olcum.puan) {
+          enIyi = { aday: c.aday, olcum: m, st, program: r && r.program ? r.program : null };
+        }
       }
       if (!enIyi || enIyi.olcum.puan >= oncekiOlcum.puan) break;
 
+      const adayState = enIyi.program ? Object.assign({}, JSON.parse(JSON.stringify(enIyi.st)), { program: enIyi.program }) : null;
       zincir.push({
-        aday: enIyi.aday, olcum: enIyi.olcum,
+        aday: enIyi.aday, olcum: enIyi.olcum, adayState,
         oncesi: oncekiOlcum, sonrasi: enIyi.olcum,
       });
       kullanilan.add(enIyi.aday.baslik);
