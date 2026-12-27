@@ -23,6 +23,7 @@ sfx.cfg
 *.csv
 *.xlsx
 *.pdf
+!docs/*.pdf
 *.zip
 .env
 .env.*
