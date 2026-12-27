@@ -1,6 +1,6 @@
 # Ders Programı
 
-Okullar için ders, öğretmen ve nöbet çizelgeleri hazırlayan masaüstü uygulaması. Sürüm 1.9.0.
+Okullar için ders, öğretmen ve nöbet çizelgeleri hazırlayan masaüstü uygulaması. Sürüm 1.10.0.
 
 [Kurulum dosyaları](#indir-ve-kur) · [Ekran görüntüleri](#ekran-görüntüleri) · [Google Formlar](Google-Formlar/KILAVUZ.md)
 
@@ -8,13 +8,13 @@ Okullar için ders, öğretmen ve nöbet çizelgeleri hazırlayan masaüstü uyg
 
 ## İndir ve kur
 
-[1.9.0 sürümünün tüm dosyaları](https://github.com/SenolOrc/ders-programi-acik-kaynak/releases/tag/v1.9.0)
+[1.10.0 sürümünün tüm dosyaları](https://github.com/SenolOrc/ders-programi-acik-kaynak/releases/tag/v1.10.0)
 
 | Sistem | Kurulum dosyası | Kurulum |
 | --- | --- | --- |
-| macOS · Apple Silicon | [DMG indir](https://github.com/SenolOrc/ders-programi-acik-kaynak/releases/download/v1.9.0/Ders-Programi-1.9.0-Mac-arm64.dmg) | Disk görüntüsünü açın. Ders Programı uygulamasını Applications klasörüne sürükleyin. |
-| Windows · x64 (Kurulum) | [EXE indir](https://github.com/SenolOrc/ders-programi-acik-kaynak/releases/download/v1.9.0/DersProgrami-Kurulum-1.9.0-x64.exe) | Kurulum dosyasını çalıştırın ve sihirbazdaki adımları izleyin. |
-| Windows · x64 (Taşınabilir) | [Portable EXE indir](https://github.com/SenolOrc/ders-programi-acik-kaynak/releases/download/v1.9.0/DersProgrami-Tasinabilir-1.9.0-x64.exe) | Kurulum gerektirmeden doğrudan çalıştırın. |
+| macOS · Apple Silicon | [DMG indir](https://github.com/SenolOrc/ders-programi-acik-kaynak/releases/download/v1.10.0/Ders-Programi-1.10.0-Mac-arm64.dmg) | Disk görüntüsünü açın. Ders Programı uygulamasını Applications klasörüne sürükleyin. |
+| Windows · x64 (Kurulum) | [EXE indir](https://github.com/SenolOrc/ders-programi-acik-kaynak/releases/download/v1.10.0/DersProgrami-Kurulum-1.10.0-x64.exe) | Kurulum dosyasını çalıştırın ve sihirbazdaki adımları izleyin. |
+| Windows · x64 (Taşınabilir) | [Portable EXE indir](https://github.com/SenolOrc/ders-programi-acik-kaynak/releases/download/v1.10.0/DersProgrami-Tasinabilir-1.10.0-x64.exe) | Kurulum gerektirmeden doğrudan çalıştırın. |
 
 Kurulum paketleri Node.js gerektirmez. Güncelleme öncesinde **Farklı Kaydet** ile projenizin bir kopyasını alın.
 

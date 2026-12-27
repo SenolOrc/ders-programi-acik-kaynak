@@ -103,11 +103,86 @@
     else if (!r.canceled) bildir(r.error || 'Açılamadı', 'hata');
   });
 
-  document.getElementById('btnYedek').addEventListener('click', async () => {
-    const r = await Store.yedekle();
-    if (r.ok) bildir('Yedek alındı.', 'iyi');
-    else bildir(r.error || 'Yedeklenemedi', 'hata');
-  });
+  document.getElementById('btnYedek').addEventListener('click', () => yedekGecmisiModal());
+
+  async function yedekGecmisiModal() {
+    const kaps = el('div');
+    const notInp = UI.girdi('text', '', () => {}, { placeholder: 'Örn. 1. Dönem 2. Hafta Düzenlemesi', style: 'flex:1' });
+    const listeKutu = el('div');
+
+    const tarihFmt = (ms) => {
+      const d = new Date(ms);
+      const p = n => String(n).padStart(2, '0');
+      return p(d.getDate()) + '.' + p(d.getMonth() + 1) + '.' + d.getFullYear() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+    };
+
+    const listeyiCiz = async () => {
+      UI.temizle(listeKutu);
+      if (!window.api?.project?.listBackups) {
+        listeKutu.appendChild(el('div', { class: 'bos' }, 'Yedek listesi bu ortamda desteklenmiyor.'));
+        return;
+      }
+      const r = await window.api.project.listBackups();
+      const list = (r && r.list) || [];
+      if (!list.length) {
+        listeKutu.appendChild(el('div', { class: 'bos' }, 'Henüz alınmış yedek yok. Yukarıdan açıklama yazıp ilk yedeğinizi alabilirsiniz.'));
+        return;
+      }
+      listeKutu.appendChild(el('div', { style: { maxHeight: '46vh', overflowY: 'auto' } },
+        UI.tablo([
+          { ad: 'Tarih', genislik: '135px' },
+          'Açıklama / Yedek Adı',
+          { ad: '', genislik: '185px', sinif: 'sag' },
+        ], list.map(item => el('tr', {},
+          el('td', { style: { fontSize: '12px', whiteSpace: 'nowrap' } }, tarihFmt(item.date)),
+          el('td', {}, el('b', {}, item.label || item.name),
+            el('div', { style: { fontSize: '11px', color: 'var(--muted)' } }, item.name)),
+          el('td', { class: 'sag', style: { whiteSpace: 'nowrap' } },
+            el('button', {
+              class: 'btn kucuk ana',
+              onclick: () => onay('<b>' + UI.esc(item.label || item.name) + '</b> yedeği geri yüklenecek. Önce mevcut durum otomatik yedeklenir. Devam edilsin mi?', async () => {
+                await window.api.project.backup(Store.get(), 'Geri yükleme öncesi otomatik yedek');
+                const lr = await window.api.project.loadBackup(item.name);
+                if (!lr || !lr.ok) return bildir((lr && lr.error) || 'Yedek okunamadı.', 'hata');
+                const ok = Store.projeOku(lr.data);
+                if (!ok) return bildir('Yedek dosyası geçersiz.', 'hata');
+                Store.set(ok);
+                bildir('Yedek geri yüklendi: ' + (item.label || item.name), 'iyi', 4500);
+                goster(aktif);
+                listeyiCiz();
+              }, 'Yedekten Geri Yükle'),
+            }, '↩️ Geri Yükle'), ' ',
+            el('button', {
+              class: 'btn kirmizi kucuk',
+              onclick: () => onay('<b>' + UI.esc(item.label || item.name) + '</b> yedeği silinsin mi?', async () => {
+                await window.api.project.deleteBackup(item.name);
+                bildir('Yedek silindi.', 'bilgi');
+                listeyiCiz();
+              }, 'Yedeği Sil'),
+            }, 'Sil')))))));
+    };
+
+    const yeniAlBar = el('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '12px' } },
+      notInp,
+      el('button', {
+        class: 'btn ana',
+        onclick: async () => {
+          const not = notInp.value.trim();
+          const r = await window.api.project.backup(Store.get(), not || undefined);
+          if (r && r.ok) {
+            notInp.value = '';
+            bildir('Yedek alındı' + (not ? ': ' + not : '.'), 'iyi');
+            listeyiCiz();
+          } else bildir((r && r.error) || 'Yedeklenemedi.', 'hata');
+        },
+      }, '💾 Yeni Yedek Al'));
+
+    kaps.appendChild(el('div', { class: 'uyari bilgi' }, 'İstediğiniz aşamada açıklamalı yedek alıp (örn. "1. Dönem 2. Hafta") tek tıkla o ana geri dönebilirsiniz.'));
+    kaps.appendChild(yeniAlBar);
+    kaps.appendChild(listeKutu);
+    listeyiCiz();
+    UI.modal('🗄️ Yedek Geçmişi ve Anlık Yedekleme', kaps, [{ text: 'Kapat' }], '780px');
+  }
 
   window.api.on('menu:restore', async () => {
     const r = await Store.ac(true);

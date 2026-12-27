@@ -197,18 +197,68 @@ ipcMain.handle('project:open', async (_e, restore) => {
   }
 });
 
-ipcMain.handle('project:backup', async (_e, data) => {
+ipcMain.handle('project:backup', async (_e, data, not) => {
   try {
     ensureDir(BACKUP_DIR());
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     const file = path.join(BACKUP_DIR(), 'yedek-' + stamp + '-' + randomUUID() + '.dpj');
-    atomicSave(file, data);
+    const payload = (not && data && typeof data === 'object') ? Object.assign({}, data, { _yedekNot: String(not).trim().slice(0, 120) }) : data;
+    atomicSave(file, payload);
     const files = fs.readdirSync(BACKUP_DIR())
       .filter(f => /^yedek-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d(?:-\d{3}Z-[a-f0-9-]{36})?\.dpj$/.test(f))
       .map(f => path.join(BACKUP_DIR(), f)).filter(f => f !== file)
       .sort((a,b) => fs.statSync(a).mtimeMs - fs.statSync(b).mtimeMs);
     while (files.length >= 40) fs.unlinkSync(files.shift());
-    return { ok: true, path: file };
+    return { ok: true, path: file, name: path.basename(file) };
+  } catch (err) {
+    return { ok: false, error: String(err.message || err) };
+  }
+});
+
+ipcMain.handle('project:listBackups', async () => {
+  try {
+    ensureDir(BACKUP_DIR());
+    const dir = BACKUP_DIR();
+    const list = fs.readdirSync(dir)
+      .filter(f => f.endsWith('.dpj'))
+      .map(name => {
+        const full = path.join(dir, name);
+        const st = fs.statSync(full);
+        let label = '';
+        try {
+          const parsed = JSON.parse(fs.readFileSync(full, 'utf8'));
+          label = parsed._yedekNot || ((parsed.meta && parsed.meta.okulAdi) ? (parsed.meta.okulAdi + ' · ' + (parsed.meta.donem || '')) : '');
+        } catch (_) {}
+        return { name, date: st.mtimeMs, size: st.size, label };
+      })
+      .sort((a, b) => b.date - a.date);
+    return { ok: true, list };
+  } catch (err) {
+    return { ok: false, list: [], error: String(err.message || err) };
+  }
+});
+
+ipcMain.handle('project:loadBackup', async (_e, name) => {
+  try {
+    if (typeof name !== 'string' || path.basename(name) !== name || !name.endsWith('.dpj')) {
+      return { ok: false, error: 'Geçersiz yedek adı.' };
+    }
+    const full = path.join(BACKUP_DIR(), name);
+    if (!fs.existsSync(full)) return { ok: false, error: 'Yedek dosyası bulunamadı.' };
+    return { ok: true, data: JSON.parse(fs.readFileSync(full, 'utf8')), path: full };
+  } catch (err) {
+    return { ok: false, error: String(err.message || err) };
+  }
+});
+
+ipcMain.handle('project:deleteBackup', async (_e, name) => {
+  try {
+    if (typeof name !== 'string' || path.basename(name) !== name || !name.endsWith('.dpj')) {
+      return { ok: false, error: 'Geçersiz yedek adı.' };
+    }
+    const full = path.join(BACKUP_DIR(), name);
+    if (fs.existsSync(full)) fs.unlinkSync(full);
+    return { ok: true };
   } catch (err) {
     return { ok: false, error: String(err.message || err) };
   }

@@ -29,7 +29,9 @@
         }));
       }
       let istek=0,tam=0,puan=0,bosluk=0,nobetBosluk=0,fazlaGun=0;
-      const ekle=p=>{p=Math.max(0,Math.min(1,p));istek++;puan+=p;if(p>=1-1e-9)tam++;};
+      let istekliOgr=0,tamOgr=0;
+      const eksikListe=[];
+      const GAd=state.ayarlar.gunler||[];
       for(const o of state.ogretmenler){
         const gunler=ders.get(o.id), nb=state.nobet.atama?.[o.id]?.gun;
         const calis=gunler.filter(v=>v.length).length;
@@ -48,20 +50,40 @@
         });
         bosluk+=bos;
         nobetBosluk+=nbBos;
+        let ogrIstek=0,ogrTam=0;
+        const nedenler=[];
+        const ekle=(p,neden)=>{
+          p=Math.max(0,Math.min(1,p));
+          istek++;ogrIstek++;puan+=p;
+          if(p>=1-1e-9){tam++;ogrTam++;}
+          else if(neden) nedenler.push(neden);
+        };
         if(Number.isInteger(k.bosGunIstegi)){
           const d=k.bosGunIstegi;
           if(d<0||d>=G)throw Error('Boş gün tercihi geçersiz.');
-          ekle(!gunler[d].length&&nb!==d?1:0);
+          const ok=!gunler[d].length&&nb!==d;
+          ekle(ok?1:0,(GAd[d]||('Gün '+(d+1)))+' boş gün isteği karşılanamadı');
         }
-        if(!['ilk','son'].includes(k.yogunluk)&&(k.tercih==='sabah'||k.tercih==='ogleden_sonra'))
-          ekle(top?(k.tercih==='sabah'?ilkSaat:sonSaat)/top:0);
+        if(!['ilk','son'].includes(k.yogunluk)&&(k.tercih==='sabah'||k.tercih==='ogleden_sonra')){
+          const r=top?(k.tercih==='sabah'?ilkSaat:sonSaat)/top:0;
+          const ad=k.tercih==='sabah'?'Sabah':(A.ogretimSekli==='ikili'?'Öğleden sonra':'İlk dersleri boş');
+          ekle(r,ad+' tercihi %'+Math.round(r*100)+' karşılandı');
+        }
         if(k.yogunluk==='ilk'||k.yogunluk==='son'){
-          const calis=gunler.filter(v=>v.length);
-          const uygun=calis.filter(v=>v.some(x=>k.yogunluk==='ilk'?x.ilk:x.bitis)).length;
-          ekle(calis.length?uygun/calis.length:0);
+          const calisG=gunler.filter(v=>v.length);
+          const uygun=calisG.filter(v=>v.some(x=>k.yogunluk==='ilk'?x.ilk:x.bitis)).length;
+          const kacan=calisG.length-uygun;
+          ekle(calisG.length?uygun/calisG.length:0,
+            (k.yogunluk==='ilk'?'"İlk dersler dolu"':'"Son dersler dolu"')+' '+kacan+' gün kaçtı');
+        }
+        if(ogrIstek>0){
+          istekliOgr++;
+          if(ogrTam===ogrIstek) tamOgr++;
+          else eksikListe.push({id:o.id,ad:o.ad,brans:o.brans||'',nedenler});
         }
       }
-      return {gecerli:true,istek,tam,oran:istek?100*puan/istek:100,bosluk,nobetBosluk,fazlaGun,hatalar:[]};
+      const eksikOgr=istekliOgr-tamOgr;
+      return {gecerli:true,istek,tam,oran:istek?100*puan/istek:100,istekliOgr,tamOgr,eksikOgr,eksikListe,bosluk,nobetBosluk,fazlaGun,hatalar:[]};
     }catch(e){hatalar=[e.message||'Ölçüm yapılamadı.'];return gecersiz();}
   }
   function dahaIyi(a,b){

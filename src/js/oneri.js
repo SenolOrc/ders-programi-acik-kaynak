@@ -773,6 +773,171 @@
     return { ok: true, adayState: aday, onceki, yeni, seciciOnce, seciciYeni, oneri };
   }
 
-  global.Oneri = { darbogaz, analiz, uygulaGercek, adaylariUret, olc, enKotuOnarimOnerileri, oneriDeneAsync };
+  /* ================================================================
+   *  4) DÖNEM İÇİ MİNİMAL UYARLAMA (Diğer öğretmenleri olabildiğince koru)
+   * ================================================================ */
+
+  function _ogrImza(st, oid) {
+    const G = (st.ayarlar.gunler || []).length;
+    const out = [];
+    for (let d = 0; d < G; d++) {
+      for (const c of (st.siniflar || [])) {
+        (st.program?.[c.id]?.[d] || []).forEach((x, h) => {
+          if (x && (x.ogretmenId === oid || (x.ekOgretmenIds || []).includes(oid))) {
+            out.push(d + ':' + h + ':' + c.id + ':' + x.dersId);
+          }
+        });
+      }
+    }
+    return out.sort().join(',');
+  }
+
+  function _nobetBosDuzelt(aday) {
+    const G = (aday.ayarlar.gunler || []).length || 5;
+    (aday.ogretmenler || []).forEach(o => {
+      const a = aday.nobet?.atama?.[o.id];
+      if (!a || o.nobetTutmaz) return;
+      const kapali = new Set([].concat(o.kisitlar?.kapaliGunler || [], (o.kisitlar?.bosGunKesin !== false && typeof o.kisitlar?.bosGunIstegi === 'number') ? [o.kisitlar.bosGunIstegi] : []));
+      const yasak = kapali.has(a.gun);
+      if (!yasak && o.nobetGunSecimi === 'manuel') return;
+      const dersSay = (d) => (aday.siniflar || []).reduce((t, c) =>
+        t + ((aday.program[c.id]?.[d] || []).filter(x => x && (x.ogretmenId === o.id || (x.ekOgretmenIds || []).includes(o.id))).length), 0);
+      if (yasak || dersSay(a.gun) === 0) {
+        let enGun = -1, enAdet = -1;
+        for (let d = 0; d < G; d++) {
+          if (kapali.has(d)) continue;
+          const n = dersSay(d);
+          if (n > enAdet) { enAdet = n; enGun = d; }
+        }
+        if (enGun >= 0) { a.gun = enGun; o.nobetGunu = enGun; }
+      }
+    });
+  }
+
+  /**
+   * Dönem içi öğretmen/istek değişikliğini canlı programa dokunmadan 3 aşamalı kilitlemeyle dener:
+   *   Aşama 1: Hedef öğretmenlerin girmediği tüm sınıfları kilitle (minimum oynama)
+   *   Aşama 2: Yalnız hedef + 1. derece komşu sınıfları serbest bırak
+   *   Aşama 3: Tüm okulu serbestçe yeniden dengele
+   */
+  async function minimalUyarlaAsync(state, hedefOgrIds, mutatorFn, opt) {
+    const ayar = Object.assign({ toplamMs: 14000, iyilestirmeMs: 5000, kurmaMs: 2200, deneme: 3, onProgress: null }, opt || {});
+    const bildir = ayar.onProgress || function () {};
+    const base = JSON.parse(JSON.stringify(state));
+    const mevcutKilit = new Set(base.kilitler || []);
+    let ekstraHedef = [];
+    try {
+      if (typeof mutatorFn === 'function') {
+        const ret = mutatorFn(base);
+        if (Array.isArray(ret)) ekstraHedef = ret;
+      }
+    } catch (e) {
+      return { ok: false, hatalar: ['Değişiklik uygulanamadı: ' + (e.message || e)] };
+    }
+
+    const dog = Solver.dogrula(base);
+    if (dog.hatalar.length) return { ok: false, hatalar: dog.hatalar };
+
+    const hedefSet = new Set([].concat(hedefOgrIds || [], ekstraHedef).filter(Boolean));
+
+    // Hedef öğretmenlerin ders verdiği sınıflar
+    const etkilenenSinif1 = new Set();
+    (base.dagitim || []).forEach(a => {
+      if (hedefSet.has(a.ogretmenId) || (a.ekOgretmenIds || []).some(id => hedefSet.has(id))) {
+        etkilenenSinif1.add(a.sinifId);
+      }
+    });
+    // 1. derece komşu öğretmenler -> sınıfları
+    const komsuOgr = new Set(hedefSet);
+    (base.dagitim || []).forEach(a => {
+      if (etkilenenSinif1.has(a.sinifId)) {
+        if (a.ogretmenId) komsuOgr.add(a.ogretmenId);
+        (a.ekOgretmenIds || []).forEach(id => komsuOgr.add(id));
+      }
+    });
+    const etkilenenSinif2 = new Set(etkilenenSinif1);
+    (base.dagitim || []).forEach(a => {
+      if (komsuOgr.has(a.ogretmenId)) etkilenenSinif2.add(a.sinifId);
+    });
+
+    // Geçerli kilit oluşturucu (verilen sınıflardaki hücreleri kilitle; dağıtımda değişen/çelişen hücreleri atla)
+    const kilitUret = (serbestSinifSet) => {
+      if (!base.program) return [];
+      const dagMap = new Map((base.dagitim || []).map(a => [a.id, a]));
+      const out = [];
+      for (const c of (base.siniflar || [])) {
+        if (serbestSinifSet.has(c.id)) continue;
+        const p = base.program[c.id] || [];
+        for (let d = 0; d < p.length; d++) {
+          const row = p[d] || [];
+          for (let h = 0; h < row.length; h++) {
+            const x = row[h];
+            if (!x) continue;
+            if (hedefSet.has(x.ogretmenId) || (x.ekOgretmenIds || []).some(id => hedefSet.has(id))) continue;
+            const dag = x.dagitimId ? dagMap.get(x.dagitimId) : null;
+            if (dag && dag.ogretmenId !== x.ogretmenId) continue;
+            out.push(c.id + '|' + d + '|' + h);
+          }
+        }
+      }
+      return out;
+    };
+
+    const asamalar = [];
+    if (base.program && etkilenenSinif1.size && etkilenenSinif1.size < (base.siniflar || []).length) {
+      asamalar.push({ no: 1, ad: 'Aşama 1 · Yalnız etkilenen ' + etkilenenSinif1.size + ' sınıf serbest (diğerleri kilitli)', kilitler: kilitUret(etkilenenSinif1), sure: Math.round(ayar.toplamMs * 0.45) });
+    }
+    if (base.program && etkilenenSinif2.size > etkilenenSinif1.size && etkilenenSinif2.size < (base.siniflar || []).length) {
+      asamalar.push({ no: 2, ad: 'Aşama 2 · Komşu ' + etkilenenSinif2.size + ' sınıf serbest (dış sınıflar kilitli)', kilitler: kilitUret(etkilenenSinif2), sure: Math.round(ayar.toplamMs * 0.55) });
+    }
+    asamalar.push({ no: 3, ad: 'Aşama 3 · Tüm okul serbest (en temiz yeniden yerleşim)', kilitler: [], sure: ayar.toplamMs });
+
+    let sonHatalar = [];
+    for (const as of asamalar) {
+      bildir({ mesaj: as.ad + ' deneniyor...' });
+      const aday = JSON.parse(JSON.stringify(base));
+      aday.kilitler = as.kilitler;
+      if (!as.kilitler.length) aday.program = null;
+      const dKont = Solver.dogrula(aday);
+      if (dKont.hatalar.length) { sonHatalar = dKont.hatalar; continue; }
+      const cozOpt = {
+        tekCozum: true,
+        deneme: ayar.deneme,
+        kurmaMs: ayar.kurmaMs,
+        iyilestirmeMs: ayar.iyilestirmeMs,
+        toplamMs: as.sure,
+        tercihCarpani: 2,
+      };
+      const res = typeof ayar.cozFn === 'function'
+        ? await ayar.cozFn(aday, cozOpt)
+        : await Solver.cozAsync(aday, cozOpt);
+      if (res && res.ok && res.program) {
+        aday.program = res.program;
+        // Geçici aşama kilitlerini temizle; kullanıcının eski kilitlerinden yalnızca hâlâ değişmemiş olanları koru
+        aday.kilitler = Array.from(mevcutKilit).filter(key => {
+          const [c, d, h] = key.split('|');
+          const once = state.program?.[c]?.[Number(d)]?.[Number(h)];
+          const simdi = aday.program?.[c]?.[Number(d)]?.[Number(h)];
+          return once && simdi && JSON.stringify(once) === JSON.stringify(simdi);
+        });
+        _nobetBosDuzelt(aday);
+        const hErr = global.Yayin?.denetle ? Yayin.denetle(aday) : [];
+        if (!hErr.length) {
+          let degisenOgrSay = 0;
+          const ortakOgr = new Set((state.ogretmenler || []).map(o => o.id));
+          (aday.ogretmenler || []).forEach(o => {
+            if (!ortakOgr.has(o.id) || _ogrImza(state, o.id) !== _ogrImza(aday, o.id)) degisenOgrSay++;
+          });
+          return { ok: true, adayState: aday, asama: as.no, asamaAciklama: as.ad, degisenOgrSay, hatalar: [] };
+        }
+        sonHatalar = hErr;
+      } else {
+        sonHatalar = (res && res.hatalar && res.hatalar.length) ? res.hatalar : ['Bu aşamada tam yerleşim bulunamadı.'];
+      }
+    }
+    return { ok: false, hatalar: sonHatalar.length ? sonHatalar : ['Yeni kısıtlarla geçerli program kurulamadı.'] };
+  }
+
+  global.Oneri = { darbogaz, analiz, uygulaGercek, adaylariUret, olc, enKotuOnarimOnerileri, oneriDeneAsync, minimalUyarlaAsync };
 
 })(window);

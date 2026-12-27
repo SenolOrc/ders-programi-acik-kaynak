@@ -12,7 +12,10 @@ contextBridge.exposeInMainWorld('api', {
     loadAutosave: () => ipcRenderer.invoke('project:loadAutosave'),
     saveAs: (data, suggestedName) => ipcRenderer.invoke('project:saveAs', { data, suggestedName }),
     open: backup => ipcRenderer.invoke('project:open', !!backup),
-    backup: (data) => ipcRenderer.invoke('project:backup', data),
+    backup: (data, not) => ipcRenderer.invoke('project:backup', data, not),
+    listBackups: () => ipcRenderer.invoke('project:listBackups'),
+    loadBackup: (name) => ipcRenderer.invoke('project:loadBackup', name),
+    deleteBackup: (name) => ipcRenderer.invoke('project:deleteBackup', name),
   },
   file: {
     openText: (title, extensions) => ipcRenderer.invoke('file:openText', { title, extensions }),

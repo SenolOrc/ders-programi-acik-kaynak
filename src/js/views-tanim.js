@@ -12,6 +12,10 @@
 
     const genel = el('div', {},
       el('div', { class: 'satir' },
+        alan('Üst Kurum', girdi('text', s.meta.ustKurum ?? 'T.C.', v => Store.guncelle(d => { d.meta.ustKurum = v; }), { placeholder: 'T.C.' }), null, 'g1'),
+        alan('İl / İlçe (Valilik / Kaymakamlık)', girdi('text', s.meta.ilIlce || '', v => Store.guncelle(d => { d.meta.ilIlce = v; }), { placeholder: 'Örn. ANKARA VALİLİĞİ · ÇANKAYA KAYMAKAMLIĞI' }), null, 'g3'),
+      ),
+      el('div', { class: 'satir' },
         alan('Okul Adı', girdi('text', s.meta.okulAdi, v => Store.guncelle(d => { d.meta.okulAdi = v; })), null, 'g3'),
         alan('Eğitim-Öğretim Yılı', girdi('text', s.meta.egitimYili, v => Store.guncelle(d => { d.meta.egitimYili = v; })), null, 'g1'),
         alan('Dönem', secim([{ deger: '1. Dönem', ad: '1. Dönem' }, { deger: '2. Dönem', ad: '2. Dönem' }],
@@ -34,18 +38,18 @@
 
     const zaman = el('div', {},
       el('div', { class: 'satir' },
-        alan('Ders Süresi (dk)', girdi('number', a.dersSuresi, v => Store.guncelle(d => { d.ayarlar.dersSuresi = v || 40; }), { min: 20, max: 60 }), null, 'g1'),
-        alan('Teneffüs (dk)', girdi('number', a.teneffus, v => Store.guncelle(d => { d.ayarlar.teneffus = v ?? 10; }), { min: 0, max: 30 }), null, 'g1'),
+        alan('Ders Süresi (dk)', girdi('number', a.dersSuresi, v => Store.guncelle(d => { d.ayarlar.dersSuresi = v || 40; Store.sutIzniSenkronize(d); }), { min: 20, max: 60 }), null, 'g1'),
+        alan('Teneffüs (dk)', girdi('number', a.teneffus, v => Store.guncelle(d => { d.ayarlar.teneffus = v ?? 10; Store.sutIzniSenkronize(d); }), { min: 0, max: 30 }), null, 'g1'),
         alan('Öğretim Şekli', secim([{ deger: 'normal', ad: 'Normal (tek grup)' }, { deger: 'ikili', ad: 'İkili öğretim (sabah + öğle)' }],
           a.ogretimSekli, v => { Store.guncelle(d => { d.ayarlar.ogretimSekli = v; }); yenile(); }), null, 'g2'),
       ),
       a.ogretimSekli === 'normal'
         ? el('div', { class: 'satir' },
-            alan('İlk Ders Saati', girdi('time', a.ilkDersSaati, v => Store.guncelle(d => { d.ayarlar.ilkDersSaati = v; })), null, 'g1'),
+            alan('İlk Ders Saati', girdi('time', a.ilkDersSaati, v => Store.guncelle(d => { d.ayarlar.ilkDersSaati = v; Store.sutIzniSenkronize(d); })), null, 'g1'),
             alan('Öğle arası kaçıncı dersten sonra?', girdi('number', a.ogleArasiSonrasi,
-              v => Store.guncelle(d => { d.ayarlar.ogleArasiSonrasi = v || 0; }), { min: 0, max: 10 }),
+              v => Store.guncelle(d => { d.ayarlar.ogleArasiSonrasi = v || 0; Store.sutIzniSenkronize(d); }), { min: 0, max: 10 }),
               '0 yazarsanız öğle arası olmaz. Sabah/öğleden sonra ayrımı bu saate göre yapılır.', 'g2'),
-            alan('Öğle Arası (dk)', girdi('number', a.ogleArasiDakika, v => Store.guncelle(d => { d.ayarlar.ogleArasiDakika = v || 0; }), { min: 0, max: 120 }), null, 'g1'),
+            alan('Öğle Arası (dk)', girdi('number', a.ogleArasiDakika, v => Store.guncelle(d => { d.ayarlar.ogleArasiDakika = v || 0; Store.sutIzniSenkronize(d); }), { min: 0, max: 120 }), null, 'g1'),
           )
         : el('div', { class: 'satir' },
             alan('Sabah Grubu Ders Sayısı', girdi('number', a.ikili.sabahDers, v => Store.guncelle(d => { d.ayarlar.ikili.sabahDers = v ?? 7; }), {min:1,max:12}), null, 'g1'),
@@ -69,12 +73,52 @@
 
     zaman.appendChild(alan('Gruplar arası öğretmen geçiş süresi (dk)',girdi('number',a.gecisDakika??0,v=>Store.guncelle(st=>{st.ayarlar.gecisDakika=v??0;}),{min:0,max:120}),'İkili öğretimde iki grup arasında bırakılacak en kısa süre.'));
     zaman.addEventListener('change',()=>{if(kap.isConnected) yenile();});
-    // Saat cetveli önizleme
-    const cetvel = Store.saatCetveli('sabah');
-    if(a.ogretimSekli==='ikili') cetvel.push(...Store.saatCetveli('ogle').map(c=>({...c,no:'Öğle '+c.no})));
-    const cetvelTablo = tablo(['Ders', 'Başlangıç', 'Bitiş'],
-      cetvel.map(c => el('tr', {},
-        el('td', {}, c.no + '. ders'), el('td', {}, c.bas), el('td', {}, c.bit))));
+    // Saat cetveli ve ders bazlı özel teneffüs düzenleme tablosu
+    const cetvelSatirlar = [];
+    const gruplar = a.ogretimSekli === 'ikili' ? ['sabah', 'ogle'] : ['normal'];
+    gruplar.forEach(g => {
+      const liste = Store.saatCetveli(g);
+      liste.forEach((c, idx) => {
+        const sonDers = idx === liste.length - 1;
+        const ogleMi = a.ogretimSekli !== 'ikili' && a.ogleArasiSonrasi === c.no;
+        const key = a.ogretimSekli === 'ikili' ? (g + ':' + c.no) : String(c.no);
+        const etiket = a.ogretimSekli === 'ikili'
+          ? (g === 'ogle' ? 'Öğle ' : 'Sabah ') + c.no + '. ders'
+          : c.no + '. ders';
+        cetvelSatirlar.push(el('tr', ogleMi ? { style: { background: '#fefce8' } } : {},
+          el('td', {}, el('b', {}, etiket)),
+          el('td', {}, c.bas),
+          el('td', {}, c.bit),
+          el('td', {}, sonDers
+            ? el('span', { style: { color: 'var(--muted)', fontSize: '12px' } }, 'Gün sonu')
+            : el('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
+                girdi('number', c.sonraTeneffus, v => {
+                  const dk = Math.max(0, Math.min(180, Number.isFinite(v) ? Math.round(v) : (a.teneffus ?? 10)));
+                  Store.guncelle(d => {
+                    d.ayarlar.ozelTeneffusler = d.ayarlar.ozelTeneffusler || {};
+                    if (ogleMi) {
+                      d.ayarlar.ogleArasiDakika = dk;
+                      delete d.ayarlar.ozelTeneffusler[key];
+                    } else if (dk === Number(d.ayarlar.teneffus ?? 10)) {
+                      delete d.ayarlar.ozelTeneffusler[key];
+                    } else {
+                      d.ayarlar.ozelTeneffusler[key] = dk;
+                    }
+                    Store.sutIzniSenkronize(d);
+                  });
+                  yenile();
+                }, { min: 0, max: 180, style: 'width:72px' }),
+                el('span', { style: { fontSize: '12px', color: 'var(--muted)' } }, 'dk'),
+                ogleMi
+                  ? el('span', { class: 'etiket sari' }, 'Öğle arası')
+                  : (c.ozelMi ? el('span', { class: 'etiket mavi' }, 'Özel teneffüs') : null)))));
+      });
+    });
+    const ozelVar = Object.keys(a.ozelTeneffusler || {}).length > 0;
+    const cetvelKutu = el('div', {},
+      el('div', { class: 'ipucu', style: { marginBottom: '8px' } },
+        'Her dersin sonrasındaki teneffüs süresini ayrı ayrı değiştirebilirsiniz (örn. 1. teneffüs 10 dk, 2. teneffüs 15 dk, öğle arası 45 dk). Değişiklik tüm sınıf/öğretmen programlarına ve PDF çıktılara anında yansır.'),
+      tablo(['Ders', 'Başlangıç', 'Bitiş', 'Sonraki Teneffüs / Ara'], cetvelSatirlar));
 
     /* ---- İmza / onay bloğu ---- */
     const ck = s.cikti || {};
@@ -107,13 +151,20 @@
 
     kap.appendChild(kart('Okul Bilgileri', genel));
     kap.appendChild(kart('Zaman Düzeni', zaman));
+    kap.appendChild(kart('Ders Saatleri ve Teneffüsler', cetvelKutu,
+      ozelVar ? [el('button', {
+        class: 'btn kucuk', onclick: () => {
+          Store.guncelle(d => { d.ayarlar.ozelTeneffusler = {}; });
+          bildir('Tüm teneffüsler varsayılan süreye (' + (a.teneffus ?? 10) + ' dk) eşitlendi.', 'iyi');
+          yenile();
+        }
+      }, '↺ Tüm Teneffüsleri Eşitle')] : null));
     kap.appendChild(kart('Çıktı İmza / Onay Bloğu', imzaKutu,
       ck.imzaGoster !== false ? [el('button', {
         class: 'btn kucuk', onclick: () => {
           Store.guncelle(d => { d.cikti.imzalar.push({ unvan: '', ad: '' }); }); yenile();
         }
       }, '+ İmza Alanı Ekle')] : null));
-    kap.appendChild(kart('Ders Saatleri (önizleme)', cetvelTablo, null, true));
   };
 
   /* ============================ DERSLER ============================ */
@@ -139,6 +190,13 @@
       el('td', { class: 'orta' }, girdi('number', d.enGecSaat || '',
         v => Store.guncelle(st => { st.dersler[i].enGecSaat = v && v > 0 ? v : null; }),
         { min: 1, max: 12, placeholder: '—', style: { width: '58px', textAlign: 'center' }, title: 'Bu ders günün kaçıncı saatinden SONRA konulmasın' })),
+      el('td', { class: 'orta' }, (() => {
+        const kapSay = (d.kapaliSaatler || []).length;
+        return el('button', {
+          class: 'btn kucuk ' + (kapSay ? 'ana' : ''),
+          onclick: () => dersZamanTablosuModal(d.id, yenile),
+        }, '🗓️ ' + (kapSay ? kapSay + ' kapalı' : 'Zaman'));
+      })()),
       el('td', { class: 'sag' }, el('button', {
         class: 'btn kirmizi kucuk', onclick: () => {
           if (s.dagitim.some(x => x.dersId === d.id)) return bildir('Bu ders dağıtımda kullanılıyor, önce oradan kaldırın.', 'hata');
@@ -211,11 +269,127 @@
         ? tablo([{ ad: '#', genislik: '40px' }, 'Ders Adı', 'Yetkili branş', { ad: 'Kısaltma', genislik: '130px' },
             { ad: 'Renk', genislik: '70px', sinif: 'orta' }, { ad: 'Toplam Saat', genislik: '90px', sinif: 'orta' },
             { ad: 'En Erken', genislik: '80px', sinif: 'orta' }, { ad: 'En Geç', genislik: '80px', sinif: 'orta' },
+            { ad: 'Zaman Tablosu', genislik: '115px', sinif: 'orta' },
             { ad: '', genislik: '60px' }], satirlar)
         : bosDurum('Henüz ders eklenmedi. "Hazır Listeden Ekle" ile hızlıca başlayabilirsiniz.'),
       [el('button', { class: 'btn', onclick: hazirEkle }, '📋 Hazır Listeden Ekle'),
        el('button', { class: 'btn ana', onclick: ekle }, '+ Ders Ekle')], true));
   };
+
+  function dersZamanTablosuModal(dersId, yenile) {
+    const s = Store.get();
+    const d = (s.dersler || []).find(x => x.id === dersId);
+    if (!d) return;
+    const G = s.ayarlar.gunler || [];
+    const H = s.ayarlar.ogretimSekli === 'ikili'
+      ? Math.max(s.ayarlar.ikili.sabahDers || 7, s.ayarlar.ikili.ogleDers || 7)
+      : (s.ayarlar.maxGunlukSaat || 8);
+    const cetvel = Store.saatCetveli('sabah', s);
+    let kapaliSet = new Set((d.kapaliSaatler || []).map(([g, h]) => g + ':' + h));
+    let ortakSaatModu = false;
+
+    // Kurulu programda bu dersin her saatte kaç sınıfa konduğunu say
+    const mevcutSay = {};
+    if (s.program) {
+      (s.siniflar || []).forEach(c => {
+        (s.program[c.id] || []).forEach((gun, g) => (gun || []).forEach((x, h) => {
+          if (x && x.dersId === dersId) mevcutSay[g + ':' + h] = (mevcutSay[g + ':' + h] || 0) + 1;
+        }));
+      });
+    }
+
+    const kaps = el('div');
+    const ciz = () => {
+      UI.temizle(kaps);
+      const t = el('table', { class: 'kisitIzgara', style: { width: '100%' } });
+      const head = el('tr', {}, el('th', { style: { width: '76px' } }, 'Saat'));
+      G.forEach((g, gi) => head.appendChild(el('th', {
+        style: { cursor: 'pointer' }, title: 'Tüm ' + g + ' gününü aç/kapat',
+        onclick: () => {
+          let hepsiKap = true;
+          for (let h = 0; h < H; h++) if (!kapaliSet.has(gi + ':' + h)) hepsiKap = false;
+          for (let h = 0; h < H; h++) {
+            if (hepsiKap) kapaliSet.delete(gi + ':' + h);
+            else kapaliSet.add(gi + ':' + h);
+          }
+          ciz();
+        },
+      }, g)));
+      t.appendChild(head);
+
+      for (let h = 0; h < H; h++) {
+        const ct = cetvel[h] || { bas: '' };
+        const tr = el('tr', {}, el('td', {
+          style: { fontWeight: '600', background: '#f8fafc', cursor: 'pointer', width: '76px' },
+          title: 'Tüm günlerde ' + (h + 1) + '. saati aç/kapat',
+          onclick: () => {
+            let hepsiKap = true;
+            for (let gi = 0; gi < G.length; gi++) if (!kapaliSet.has(gi + ':' + h)) hepsiKap = false;
+            for (let gi = 0; gi < G.length; gi++) {
+              if (hepsiKap) kapaliSet.delete(gi + ':' + h);
+              else kapaliSet.add(gi + ':' + h);
+            }
+            ciz();
+          },
+        }, (h + 1) + '. (' + (ct.bas || '') + ')'));
+        G.forEach((_, gi) => {
+          const k = gi + ':' + h;
+          const kap = kapaliSet.has(k);
+          const say = mevcutSay[k] || 0;
+          tr.appendChild(el('td', {
+            class: kap ? 'kapali' : 'acik',
+            style: { height: '30px', fontSize: '11px', fontWeight: say ? '700' : '400' },
+            onclick: () => {
+              if (ortakSaatModu) {
+                kapaliSet = new Set();
+                for (let gg = 0; gg < G.length; gg++) {
+                  for (let hh = 0; hh < H; hh++) {
+                    if (gg !== gi || hh !== h) kapaliSet.add(gg + ':' + hh);
+                  }
+                }
+                ortakSaatModu = false;
+              } else {
+                if (kap) kapaliSet.delete(k); else kapaliSet.add(k);
+              }
+              ciz();
+            },
+          }, kap ? 'Kapalı' : (say ? say + ' Ders' : 'Açık')));
+        });
+        t.appendChild(tr);
+      }
+
+      const hizliBar = el('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '10px' } },
+        el('button', { class: 'btn kucuk', onclick: () => { for (let gi = 0; gi < G.length; gi++) kapaliSet.add(gi + ':0'); ciz(); } }, 'İlk 1 saati kapat'),
+        el('button', { class: 'btn kucuk', onclick: () => { for (let gi = 0; gi < G.length; gi++) { if (H >= 2) kapaliSet.add(gi + ':' + (H - 2)); if (H >= 1) kapaliSet.add(gi + ':' + (H - 1)); } ciz(); } }, 'Son 2 saati kapat'),
+        el('button', {
+          class: 'btn kucuk ' + (ortakSaatModu ? 'ana' : ''),
+          onclick: () => { ortakSaatModu = !ortakSaatModu; ciz(); },
+        }, ortakSaatModu ? '🎯 Şimdi ortak saate tıklayın...' : '🎯 Tek Ortak Saat Seç (Rehberlik vb.)'),
+        el('button', { class: 'btn kirmizi kucuk', onclick: () => { kapaliSet.clear(); ortakSaatModu = false; ciz(); } }, 'Tümünü Aç'),
+        el('span', { style: { marginLeft: 'auto', fontSize: '12px', color: 'var(--muted)' } }, 'Kapalı: ' + kapaliSet.size + ' / ' + (G.length * H) + ' saat'));
+
+      kaps.appendChild(el('div', { class: 'uyari bilgi', style: { marginBottom: '8px' } },
+        'Bu dersin konulmasını istemediğiniz gün-saatleri tıklayıp kapatın (ör. Matematik son 2 saatte olmasın veya Rehberlik tüm şubelerde tek ortak saatte olsun). Gün veya saat başlığına tıklayarak satır/sütunu topluca değiştirebilirsiniz.'));
+      kaps.appendChild(hizliBar);
+      kaps.appendChild(t);
+    };
+    ciz();
+
+    modal('🗓️ ' + d.ad + ' — Ders Zaman Tablosu', kaps, [
+      { text: 'Vazgeç' },
+      {
+        text: '✅ Zaman Tablosunu Kaydet', sinif: 'ana', onclick: () => {
+          const arr = Array.from(kapaliSet).map(k => k.split(':').map(Number)).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+          Store.guncelle(st => {
+            const target = st.dersler.find(x => x.id === dersId);
+            if (target) target.kapaliSaatler = arr;
+          });
+          bildir(d.ad + ': ' + (arr.length ? arr.length + ' kapalı saat kaydedildi.' : 'tüm saatler açıldı.'), 'iyi');
+          yenile();
+        },
+      },
+    ], '760px');
+  }
 
   function kisaltma(ad) {
     const kelimeler = String(ad).split(/[\s,.\-]+/).filter(Boolean);

@@ -7,8 +7,8 @@
 
   const TERCIH = [
     { deger: 'yok', ad: 'Farketmez' },
-    { deger: 'sabah', ad: 'Sabahları dolu olsun (öğleden önce)' },
-    { deger: 'ogleden_sonra', ad: 'Öğleden sonra dolu olsun' },
+    { deger: 'sabah', ad: 'Sabahları dolu olsun (baştan doldur)' },
+    { deger: 'ogleden_sonra', ad: 'İlk dersleri boş olsun (sondan doldur)' },
   ];
 
   const NOBET_SECIM = [
@@ -25,19 +25,10 @@
     const G = s.ayarlar.gunler;
     const yenile = UI.yenileyici(kap, k => V.ogretmenler(k, filtre));
     const idari = s.ogretmenler.filter(o => o.rol === 'idareci').length;
-    const yeni = idareci => {
-      const id = Store.uid('ogr');
-      Store.guncelle(st => st.ogretmenler.push({
-        id, ad: idareci ? 'Yeni İdareci' : 'Yeni Öğretmen', brans: '', telefon: '',
-        rol: idareci ? 'idareci' : 'ogretmen', gorev: idareci ? 'İdareci' : '',
-        nobetTutmaz: false, nobetGunSecimi: 'otomatik', nobetGunu: null, nobetYeriId: null, oncelik: 3,
-        kisitlar: { kapaliGunler: [], kapaliSaatler: [], tercih: 'yok', bosGunIstegi: null, bosGunKesin: true, maxGunlukSaat: null },
-      }));
+    const yeni = idareci => personelEkleModal(idareci, () => {
       if (filtre) filtre = idareci ? 'idareci' : 'ogretmen';
       yenile();
-      const ad = kap.querySelector('[data-personel="' + id + '"]');
-      if (ad) { ad.focus(); ad.select(); }
-    };
+    });
 
     const satirlar = s.ogretmenler.map((o, i) => {
       if (filtre && (o.rol || 'ogretmen') !== filtre) return null;
@@ -46,7 +37,7 @@
       const kisitOzet = [];
       if ((k.kapaliGunler || []).length) kisitOzet.push('Kapalı: ' + k.kapaliGunler.map(d => G[d].slice(0, 3)).join(','));
       if (typeof k.bosGunIstegi === 'number') kisitOzet.push('Boş gün: ' + G[k.bosGunIstegi].slice(0, 3) + (k.bosGunKesin === false ? ' (tercih)' : ''));
-      if (k.tercih && k.tercih !== 'yok') kisitOzet.push(k.yogunluk==='ilk'?'İlk dersler dolu':k.yogunluk==='son'?'Son dersler dolu':k.tercih === 'sabah' ? 'Sabahçı' : 'Öğleden sonracı');
+      if (k.tercih && k.tercih !== 'yok') kisitOzet.push(k.yogunluk==='ilk'?'İlk dersler dolu':k.yogunluk==='son'?'Son dersler dolu':k.tercih === 'sabah' ? 'Sabahçı' : 'İlk dersleri boş');
       if (k.yasalKoruma) kisitOzet.unshift('🛡️ ' + (k.yasalGerekce || 'Yasal koruma'));
       if ((k.kapaliSaatler || []).length) kisitOzet.push(k.kapaliSaatler.length + ' kapalı saat');
       if (k.maxGunlukSaat) kisitOzet.push('Gün max ' + k.maxGunlukSaat);
@@ -69,6 +60,29 @@
           ' ',
           el('button', {
             class: 'btn kirmizi kucuk', onclick: () => {
+              if (s.program && yuk > 0 && typeof V.kadroDegisiklikModal === 'function') {
+                modal('⚠️ ' + o.ad + ' — Kurulu Programda ' + yuk + ' Saat Dersi Var',
+                  el('div', { style: { lineHeight: '1.6', fontSize: '13.5px' } },
+                    el('p', {}, 'Bu öğretmeni doğrudan silerseniz tüm okulun kurulu programı sıfırlanır.'),
+                    el('p', {}, 'Bunun yerine programı bozmadan derslerini yeni gelen öğretmene devredebilir veya zümrelere dağıtabilirsiniz:')), [
+                    { text: 'Vazgeç' },
+                    { text: '🔄 Gelen Öğretmene Devret', sinif: 'ana', onclick: () => V.kadroDegisiklikModal('devir', o.id, yenile) },
+                    { text: '🤝 Zümrelere Dağıt & Çıkar', onclick: () => V.kadroDegisiklikModal('ayrilanDagit', o.id, yenile) },
+                    {
+                      text: 'Yine de Sil (Program Sıfırlanır)', sinif: 'kirmizi', onclick: () => {
+                        Store.guncelle(st => {
+                          st.ogretmenler.splice(i, 1);
+                          st.dagitim = st.dagitim.filter(a => a.ogretmenId !== o.id);
+                          st.siniflar.forEach(c => { if (c.rehberOgretmenId === o.id) c.rehberOgretmenId = null; });
+                          delete st.nobet.atama[o.id];
+                          st.program = null; st.kilitler = [];
+                        });
+                        yenile();
+                      }
+                    },
+                  ], '620px');
+                return;
+              }
               onay('<b>' + UI.esc(o.ad) + '</b> silinsin mi? Bu öğretmene ait dağıtım, mevcut program ve kilitler kaldırılacak.', () => {
                 Store.guncelle(st => {
                   st.ogretmenler.splice(i, 1);
@@ -100,15 +114,210 @@
             { ad: 'Nöbet', sinif: 'orta', genislik: '110px' }, { ad: 'Öncelik', sinif: 'orta', genislik: '62px' },
             { ad: '', genislik: '150px' }], satirlar)
         : bosDurum(filtre ? 'Bu görevde kayıt yok.' : 'Henüz öğretmen eklenmedi. CSV ile toplu aktarabilir veya tek tek ekleyebilirsiniz.'),
-      [el('button', { class: 'btn', onclick: () => csvIceAktar(yenile) }, '📥 CSV / Google Form Aktar'),
+      [el('button', { class: 'btn ana', onclick: () => V.kadroDegisiklikModal && V.kadroDegisiklikModal('devir', null, yenile) }, '🔄 Dönem İçi Devir / Yeni Gelen'),
+       el('button', { class: 'btn', onclick: () => kulupRehberlikModal(yenile) }, '🎭 Sınıf Rehberliği & Kulüpler'),
+       el('button', { class: 'btn', onclick: () => csvIceAktar(yenile) }, '📥 CSV / Google Form Aktar'),
        el('button', { class: 'btn', onclick: () => topluOgretmenEkle(yenile) }, '⚡ Toplu Ad Gir'),
        el('button', {class:'btn', onclick: () => yeni(true)}, '+ İdareci Ekle'),
        el('button', {class:'btn ana', onclick: () => yeni(false)}, '+ Öğretmen Ekle')], true));
   };
 
+  const HAZIR_KULUPLER = [
+    '',
+    'Kültür ve Edebiyat Kulübü',
+    'Bilişim ve İnternet Kulübü',
+    'Spor ve Satranç Kulübü',
+    'Çevre Koruma Kulübü',
+    'Sosyal Yardımlaşma ve Kızılay Kulübü',
+    'Sivil Savunma Kulübü',
+    'Gezi ve Tanıtım Kulübü',
+    'Bilim, Fen ve Teknoloji Kulübü',
+    'Kütüphanecilik Kulübü',
+    'İzcilik Kulübü',
+    'Müzik ve Sanat Kulübü',
+    'Proje ve Değerler Kulübü',
+    'Sağlık, Temizlik ve Beslenme Kulübü',
+  ];
+
+  function kulupRehberlikModal(yenile) {
+    const kaps = el('div');
+    const ciz = () => {
+      UI.temizle(kaps);
+      const s = Store.get();
+      const rehMap = new Map();
+      (s.siniflar || []).forEach(c => { if (c.rehberOgretmenId) rehMap.set(c.rehberOgretmenId, c.id); });
+      const sinifSec = [{ deger: '', ad: '— Yok —' }, ...(s.siniflar || []).map(c => ({ deger: c.id, ad: c.ad }))];
+      const datalistId = 'kulupOneriListesi';
+      const dl = el('datalist', { id: datalistId }, HAZIR_KULUPLER.filter(Boolean).map(k => el('option', { value: k })));
+
+      const rows = (s.ogretmenler || []).map(o => {
+        const mevcutSinifId = rehMap.get(o.id) || '';
+        return el('tr', {},
+          el('td', {}, el('b', {}, o.ad)),
+          el('td', {}, o.brans || '—'),
+          el('td', {}, secim(sinifSec, mevcutSinifId, v => {
+            Store.guncelle(st => {
+              (st.siniflar || []).forEach(c => { if (c.rehberOgretmenId === o.id) c.rehberOgretmenId = null; });
+              if (v) {
+                const hedef = (st.siniflar || []).find(c => c.id === v);
+                if (hedef) {
+                  hedef.rehberOgretmenId = o.id;
+                  if (Store.rehberOgretmenEsitle) Store.rehberOgretmenEsitle(st, hedef.id, true);
+                }
+              }
+            });
+            ciz();
+          })),
+          el('td', {}, girdi('text', o.kulup || '', v => {
+            Store.guncelle(st => {
+              const target = st.ogretmenler.find(x => x.id === o.id);
+              if (target) target.kulup = v.trim();
+            });
+          }, { list: datalistId, placeholder: 'Kulüp seçin veya yazın...' })));
+      });
+
+      const ustBar = el('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '10px', alignItems: 'center' } },
+        el('span', { class: 'etiket yesil' }, 'Sınıf Rehberi: ' + rehMap.size + ' / ' + (s.siniflar || []).length + ' sınıf'),
+        el('span', { class: 'etiket mavi' }, 'Kulüp Danışmanı: ' + (s.ogretmenler || []).filter(o => (o.kulup || '').trim()).length + ' öğretmen'),
+        el('button', {
+          class: 'btn kucuk', style: { marginLeft: 'auto' },
+          onclick: () => {
+            const html = Rapor.sinifRehberlikListesiPdf();
+            if (window.api?.print?.html) window.api.print.html(html, true);
+          },
+        }, '🖨️ Sınıf Rehberliği Listesi'),
+        el('button', {
+          class: 'btn kucuk',
+          onclick: () => {
+            const html = Rapor.ogrenciKulubuListesiPdf();
+            if (window.api?.print?.html) window.api.print.html(html, true);
+          },
+        }, '🖨️ Öğrenci Kulübü Listesi'));
+
+      kaps.appendChild(dl);
+      kaps.appendChild(ustBar);
+      kaps.appendChild(el('div', { style: { maxHeight: '58vh', overflowY: 'auto' } },
+        tablo(['Öğretmen', { ad: 'Branş', genislik: '140px' }, { ad: 'Sınıf Rehberliği', genislik: '150px' }, 'Öğrenci Kulübü'], rows)));
+    };
+    ciz();
+    modal('🎭 Sınıf Rehberliği & Öğrenci Kulübü Yönetimi', kaps, [
+      { text: 'Kapat', sinif: 'ana', onclick: () => { if (yenile) yenile(); } },
+    ], '900px');
+  }
+
   function nobetSecimAdi(v) {
     const x = NOBET_SECIM.find(n => n.deger === v);
     return x ? x.ad : null;
+  }
+
+  function personelEkleModal(idareciVarsayilan, yenile) {
+    const s = Store.get();
+    const G = s.ayarlar.gunler || [];
+    const branslar = Array.from(new Set(
+      (s.ogretmenler || []).map(o => (o.brans || '').trim()).filter(Boolean)
+        .concat((s.dersler || []).map(d => (d.brans || d.ad || '').trim()).filter(Boolean))
+    )).sort((a, b) => a.localeCompare(b, 'tr'));
+
+    const form = {
+      ad: '',
+      brans: '',
+      telefon: '',
+      gorev: idareciVarsayilan ? (Store.IDARI_GOREVLER[2] || 'Müdür Yardımcısı') : '',
+      bosGun: '',
+      saatTercihi: 'yok',
+      nobetTutmaz: !!idareciVarsayilan,
+      kulup: '',
+      rehberSinifId: '',
+    };
+
+    const bransDlId = 'yeniPersonelBransListesi';
+    const kulupDlId = 'yeniPersonelKulupListesi';
+    const bosSiniflar = (s.siniflar || []).filter(c => !c.rehberOgretmenId);
+    const adGirdi = girdi('text', form.ad, v => { form.ad = v; }, { placeholder: 'Örn. Ayşe Demir' });
+    const bransGirdi = girdi('text', form.brans, v => { form.brans = v; }, { list: bransDlId, placeholder: 'Örn. Matematik' });
+    const telGirdi = girdi('text', form.telefon, v => { form.telefon = v; }, { placeholder: '05XX XXX XX XX' });
+    const kulupGirdi = girdi('text', form.kulup, v => { form.kulup = v; }, { list: kulupDlId, placeholder: 'İsteğe bağlı' });
+
+    const govde = el('div', {},
+      el('datalist', { id: bransDlId }, branslar.map(b => el('option', { value: b }))),
+      el('datalist', { id: kulupDlId }, HAZIR_KULUPLER.filter(Boolean).map(k => el('option', { value: k }))),
+      el('div', { class: 'form-grid-2' },
+        alan('Ad Soyad *', adGirdi),
+        alan('Branş', bransGirdi),
+        alan('Görev / Rol', secim([{ deger: '', ad: 'Öğretmen' }, ...Store.IDARI_GOREVLER.map(ad => ({ deger: ad, ad }))],
+          form.gorev, v => { form.gorev = v; })),
+        alan('Telefon (WhatsApp için isteğe bağlı)', telGirdi),
+        alan('Boş Gün İsteği (isteğe bağlı)', secim([{ deger: '', ad: '— İstemiyor —' }, ...G.map((g, i) => ({ deger: String(i), ad: g }))],
+          form.bosGun, v => { form.bosGun = v; })),
+        alan('Ders Saati Tercihi', secim([...TERCIH, { deger: 'ilk', ad: 'İlk dersler dolu (1. ders)' }, { deger: 'son', ad: 'Son dersler dolu' }],
+          form.saatTercihi, v => { form.saatTercihi = v; })),
+        alan('Sınıf Rehberliği (isteğe bağlı)', secim([{ deger: '', ad: '— Yok —' }, ...bosSiniflar.map(c => ({ deger: c.id, ad: c.ad }))],
+          form.rehberSinifId, v => { form.rehberSinifId = v; })),
+        alan('Öğrenci Kulübü (isteğe bağlı)', kulupGirdi),
+      ),
+      el('div', { style: { marginTop: '4px' } },
+        onayKutu('Bu personel nöbet tutmaz (muaf / idareci)', form.nobetTutmaz, v => { form.nobetTutmaz = v; })),
+    );
+
+    const kaydet = (tekrarAc) => {
+      const ad = String(adGirdi.value || form.ad || '').trim();
+      if (!ad) {
+        bildir('Ad Soyad alanı boş bırakılamaz.', 'hata');
+        adGirdi.focus();
+        return false;
+      }
+      const yeniId = Store.uid('ogr');
+      const yogunluk = ['ilk', 'son'].includes(form.saatTercihi) ? form.saatTercihi : null;
+      const tercih = form.saatTercihi === 'ilk' ? 'sabah' : form.saatTercihi === 'son' ? 'ogleden_sonra' : (form.saatTercihi || 'yok');
+      Store.guncelle(st => {
+        st.ogretmenler.push({
+          id: yeniId,
+          rol: form.gorev ? 'idareci' : 'ogretmen',
+          gorev: form.gorev || '',
+          ad,
+          brans: String(bransGirdi.value || form.brans || '').trim(),
+          telefon: String(telGirdi.value || form.telefon || '').trim(),
+          kulup: String(kulupGirdi.value || form.kulup || '').trim(),
+          nobetTutmaz: !!form.nobetTutmaz,
+          nobetGunSecimi: 'otomatik',
+          nobetGunu: null,
+          nobetYeriId: null,
+          oncelik: 3,
+          kisitlar: {
+            kapaliGunler: [],
+            kapaliSaatler: [],
+            tercih,
+            yogunluk,
+            bosGunIstegi: form.bosGun === '' ? null : Number(form.bosGun),
+            bosGunKesin: true,
+            maxGunlukSaat: null,
+            yasalKoruma: false,
+            yasalGerekce: '',
+            sutIzni: null,
+          },
+        });
+        if (form.rehberSinifId) {
+          const c = (st.siniflar || []).find(x => x.id === form.rehberSinifId);
+          if (c) {
+            c.rehberOgretmenId = yeniId;
+            if (Store.rehberOgretmenEsitle) Store.rehberOgretmenEsitle(st, c.id, true);
+          }
+        }
+      });
+      bildir(ad + ' kadroya eklendi.', 'iyi');
+      if (yenile) yenile();
+      if (tekrarAc) {
+        setTimeout(() => personelEkleModal(idareciVarsayilan, yenile), 0);
+      }
+      return true;
+    };
+
+    modal(idareciVarsayilan ? '➕ Yeni İdareci Ekle' : '➕ Yeni Öğretmen Ekle', govde, [
+      { text: 'Vazgeç' },
+      { text: 'Kaydet ve Yeni Ekle', onclick: () => kaydet(true) },
+      { text: 'Kaydet', sinif: 'ana', onclick: () => kaydet(false) },
+    ], '680px');
+    setTimeout(() => adGirdi.focus(), 30);
   }
 
   function topluOgretmenEkle(yenile) {
@@ -159,16 +368,21 @@
     let oncelik = o.oncelik || 3;
 
     /* Kapalı saat ızgarası */
+    const cetvel = Store.saatCetveli('sabah', s);
     const izgara = el('table', { class: 'kisitIzgara' });
     const thead = el('tr', {}, el('th', {}, ''));
-    for (let h = 0; h < maxH; h++) thead.appendChild(el('th', {}, (h + 1) + '.'));
+    for (let h = 0; h < maxH; h++) {
+      const z = cetvel[h];
+      thead.appendChild(el('th', { title: z ? (z.bas + '–' + z.bit) : '' }, (h + 1) + '.'));
+    }
     izgara.appendChild(thead);
     const hucreler = [];
     G.forEach((gun, d) => {
       const tr = el('tr', {}, el('th', {}, gun));
       for (let h = 0; h < maxH; h++) {
+        const z = cetvel[h];
         const kapali = (yerel.kapaliSaatler || []).some(k => k[0] === d && k[1] === h);
-        const td = el('td', { class: kapali ? 'kapali' : 'acik', title: gun + ' ' + (h + 1) + '. ders' });
+        const td = el('td', { class: kapali ? 'kapali' : 'acik', title: gun + ' ' + (h + 1) + '. ders' + (z ? ' (' + z.bas + '–' + z.bit + ')' : '') });
         td.addEventListener('click', () => {
           const idx = yerel.kapaliSaatler.findIndex(k => k[0] === d && k[1] === h);
           if (idx >= 0) { yerel.kapaliSaatler.splice(idx, 1); td.className = 'acik'; }
@@ -207,57 +421,205 @@
       izgarayiYenile();
     };
 
+    /* ---- 657 DMK Md. 104/D Gerçek Dakika Bazlı Süt İzni Hesaplayıcı ---- */
+    const siSt = Object.assign({
+      aktif: false,
+      donem: 'ilk6ay',      // 'ilk6ay' (180 dk) | 'ikinci6ay' (90 dk) | 'ozel'
+      sureDk: 180,
+      kullanim: 'sabah',    // 'sabah' | 'son' | 'bolunmus' | 'ozelSaat'
+      sabahDk: 90,
+      sonDk: 90,
+      basSaat: cetvel[0]?.bas || '08:30',
+      bitSaat: '11:30',
+      nobetMuaf: true,
+      sonUygulanan: [],
+    }, yerel.sutIzni || {});
+
+    let yasalCbEl = null, yasalSelEl = null, nobetCbEl = null;
+    const altFormSenkronize = () => {
+      if (yasalCbEl) yasalCbEl.checked = !!yerel.yasalKoruma;
+      if (yasalSelEl) {
+        const g = yerel.yasalGerekce || '';
+        yasalSelEl.value = g.startsWith('Süt izni') ? 'Süt izni' : (YASAL_GEREKCELER.some(x => x.deger === g) ? g : (g ? 'Diğer resmi mazeret' : ''));
+      }
+      if (nobetCbEl) nobetCbEl.checked = !!nobetTutmaz;
+    };
+
+    const sutIzniUygula = (bildirimGoster) => {
+      const eskiSet = new Set((siSt.sonUygulanan || []).map(([d, h]) => d + ':' + h));
+      yerel.kapaliSaatler = (yerel.kapaliSaatler || []).filter(([d, h]) => !eskiSet.has(d + ':' + h));
+      if (!siSt.aktif) {
+        siSt.sonUygulanan = [];
+        yerel.sutIzni = null;
+        if (String(yerel.yasalGerekce || '').startsWith('Süt izni')) {
+          yerel.yasalGerekce = '';
+          yerel.yasalKoruma = false;
+        }
+        izgarayiYenile();
+        altFormSenkronize();
+        return;
+      }
+      const hesap = Store.sutIzniSaatleri(siSt, 'sabah', s);
+      hesap.kapaliSaatler.forEach(([d, h]) => {
+        if (!yerel.kapaliSaatler.some(k => k[0] === d && k[1] === h)) yerel.kapaliSaatler.push([d, h]);
+      });
+      siSt.sonUygulanan = hesap.kapaliSaatler;
+      yerel.sutIzni = JSON.parse(JSON.stringify(siSt));
+      yerel.yasalKoruma = true;
+      yerel.yasalGerekce = hesap.gerekce;
+      if (siSt.nobetMuaf) nobetTutmaz = true;
+      izgarayiYenile();
+      altFormSenkronize();
+      if (bildirimGoster) {
+        bildir('🍼 ' + hesap.gerekce + ' → ' + hesap.kapaliDersEtiket + ' kapatıldı (Katman 1 Yasal Koruma).', 'iyi', 5000);
+      }
+    };
+
+    const sutKutu = el('div', { style: { background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '8px', padding: '10px 12px', marginBottom: '10px' } });
+    const cizSutKutu = () => {
+      UI.temizle(sutKutu);
+      const hesap = Store.sutIzniSaatleri(siSt, 'sabah', s);
+      sutKutu.appendChild(el('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' } },
+        el('div', { style: { fontWeight: '700', fontSize: '13px', color: '#1e3a8a' } }, '🍼 Süt İzni (657 DMK Md. 104/D — Gerçek Dakika Hesabı)'),
+        secim([
+          { deger: 'yok', ad: 'Süt izni yok' },
+          { deger: 'ilk6ay', ad: 'İlk 6 Ay — Günde 3 saat (180 dk)' },
+          { deger: 'ikinci6ay', ad: 'Sonraki 6 Ay — Günde 1,5 saat (90 dk)' },
+          { deger: 'ozel', ad: 'Özel süre / saat aralığı' },
+        ], siSt.aktif ? siSt.donem : 'yok', v => {
+          if (v === 'yok') {
+            siSt.aktif = false;
+            sutIzniUygula(false);
+          } else {
+            siSt.aktif = true;
+            siSt.donem = v;
+            siSt.sureDk = v === 'ikinci6ay' ? 90 : (v === 'ilk6ay' ? 180 : (siSt.sureDk || 180));
+            siSt.sabahDk = Math.round(siSt.sureDk / 2);
+            siSt.sonDk = siSt.sureDk - siSt.sabahDk;
+            sutIzniUygula(true);
+          }
+          cizSutKutu();
+        }, { style: 'min-width:250px' })));
+
+      if (!siSt.aktif) {
+        sutKutu.appendChild(el('div', { class: 'ipucu', style: { marginTop: '4px' } },
+          'Annelik izninden dönen öğretmen için dönem seçin: okulun gerçek zil saatlerine (ve özel teneffüslere) göre 180 dk veya 90 dk’ya denk gelen tüm dersler otomatik kapanır ve Katman 1 Yasal Koruma altına alınır.'));
+        return;
+      }
+
+      const kullanimSec = [
+        { deger: 'sabah', ad: '🌅 Gün başından (sabah geç gelme)' },
+        { deger: 'son', ad: '🌇 Gün sonundan (erken çıkma)' },
+        { deger: 'bolunmus', ad: '⚖️ Bölünmüş (sabah + gün sonu)' },
+        { deger: 'ozelSaat', ad: '🕒 Annenin seçtiği özel saat aralığı' },
+      ];
+      const ekstra = el('div', { class: 'satir', style: { marginTop: '8px', marginBottom: '6px' } },
+        alan('Annenin Kullanım Tercihi', secim(kullanimSec, siSt.kullanim, v => {
+          siSt.kullanim = v;
+          sutIzniUygula(false);
+          cizSutKutu();
+        }), null, 'g2'),
+        siSt.donem === 'ozel' && siSt.kullanim !== 'ozelSaat'
+          ? alan('Toplam Süt İzni (dk)', girdi('number', siSt.sureDk, v => {
+              siSt.sureDk = Math.max(15, Math.min(360, v || 180));
+              sutIzniUygula(false); cizSutKutu();
+            }, { min: 15, max: 360 }), null, 'g1')
+          : null,
+        siSt.kullanim === 'bolunmus'
+          ? alan('Sabah (dk)', girdi('number', siSt.sabahDk, v => {
+              siSt.sabahDk = Math.max(0, Math.min(siSt.sureDk, v ?? 90));
+              siSt.sonDk = Math.max(0, siSt.sureDk - siSt.sabahDk);
+              sutIzniUygula(false); cizSutKutu();
+            }, { min: 0, max: 360 }), null, 'g1')
+          : null,
+        siSt.kullanim === 'bolunmus'
+          ? alan('Gün Sonu (dk)', girdi('number', siSt.sonDk, v => {
+              siSt.sonDk = Math.max(0, Math.min(siSt.sureDk, v ?? 90));
+              siSt.sabahDk = Math.max(0, siSt.sureDk - siSt.sonDk);
+              sutIzniUygula(false); cizSutKutu();
+            }, { min: 0, max: 360 }), null, 'g1')
+          : null,
+        siSt.kullanim === 'ozelSaat'
+          ? alan('İzin Başlangıcı', girdi('time', siSt.basSaat, v => {
+              siSt.basSaat = v; sutIzniUygula(false); cizSutKutu();
+            }), null, 'g1')
+          : null,
+        siSt.kullanim === 'ozelSaat'
+          ? alan('İzin Bitişi', girdi('time', siSt.bitSaat, v => {
+              siSt.bitSaat = v; sutIzniUygula(false); cizSutKutu();
+            }), null, 'g1')
+          : null);
+
+      sutKutu.appendChild(ekstra);
+      sutKutu.appendChild(el('div', { style: { display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center', marginTop: '4px' } },
+        onayKutu('Nöbetten muaf tut (MEB Yön. Md. 91 — doğum sonrası 2 yıl)', !!siSt.nobetMuaf, v => {
+          siSt.nobetMuaf = v;
+          nobetTutmaz = v;
+          yerel.sutIzni = JSON.parse(JSON.stringify(siSt));
+          altFormSenkronize();
+        }),
+        el('span', { class: 'etiket mavi', style: { marginLeft: 'auto', fontSize: '12px' } },
+          '🕒 ' + hesap.araliklarMetin + ' (' + hesap.toplamDk + ' dk) → ' + hesap.kapaliDersEtiket)));
+    };
+    cizSutKutu();
+
+    const yasalOnayLabel = onayKutu('🛡️ Yasal koruma altında (otomatik gevşetilmez)', !!yerel.yasalKoruma, v => { yerel.yasalKoruma = v; });
+    yasalCbEl = yasalOnayLabel.querySelector('input');
+    const seciliGerekce = String(yerel.yasalGerekce || '').startsWith('Süt izni')
+      ? 'Süt izni'
+      : (YASAL_GEREKCELER.some(x => x.deger === yerel.yasalGerekce) ? yerel.yasalGerekce : (yerel.yasalGerekce ? 'Diğer resmi mazeret' : ''));
+    yasalSelEl = secim(YASAL_GEREKCELER, seciliGerekce, v => {
+      yerel.yasalGerekce = (v === 'Süt izni' && siSt.aktif) ? Store.sutIzniSaatleri(siSt, 'sabah', s).gerekce : v;
+      if (v) { yerel.yasalKoruma = true; altFormSenkronize(); }
+    });
+    const nobetOnayLabel = onayKutu('Bu öğretmen nöbet tutamaz (özel durum)', nobetTutmaz, v => { nobetTutmaz = v; });
+    nobetCbEl = nobetOnayLabel.querySelector('input');
+
     const govde = el('div', {},
-      el('div', { class: 'satir' },
+      sutKutu,
+      el('div', { class: 'form-grid-2' },
         alan('Görev', secim([{deger:'',ad:'Öğretmen'}, ...Store.IDARI_GOREVLER.map(ad => ({deger:ad,ad}))],
-          gorev, v => { gorev = v; }), 'İdareciye haftalık ders yükünü dağıtım ekranından verin. 2, 4, 6 veya daha fazla saat seçebilirsiniz.', 'g2'),
+          gorev, v => { gorev = v; }), 'İdareciye haftalık ders yükünü dağıtım ekranından verin. 2, 4, 6 veya daha fazla saat seçebilirsiniz.'),
         alan('Katman 1 — Yasal Koruma (Dokunulmaz)',
-          el('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px', paddingTop: '4px' } },
-            onayKutu('🛡️ Yasal koruma altında (otomatik gevşetilmez)', !!yerel.yasalKoruma, v => { yerel.yasalKoruma = v; }),
-            secim(YASAL_GEREKCELER, yerel.yasalGerekce || '', v => { yerel.yasalGerekce = v; if (v) yerel.yasalKoruma = true; })),
-          'Engelli, süt izni ve resmi görevlendirme kısıtları hiçbir gevşetme adımında bozulmaz.', 'g2'),
+          el('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px', paddingTop: '2px' } },
+            yasalOnayLabel,
+            yasalSelEl),
+          'Engelli, süt izni ve resmi görevlendirme kısıtları hiçbir gevşetme adımında bozulmaz.'),
       ),
-      el('div', { class: 'satir' },
-        alan('Okula hiç gelmediği gün(ler)',
-          el('div', { style: { display: 'flex', gap: '11px', flexWrap: 'wrap', paddingTop: '4px' } },
-            G.map((g, d) => onayKutu(g, (yerel.kapaliGunler || []).indexOf(d) >= 0, v => {
-              const i = yerel.kapaliGunler.indexOf(d);
-              if (v && i < 0) yerel.kapaliGunler.push(d);
-              if (!v && i >= 0) yerel.kapaliGunler.splice(i, 1);
-            }))),
-          'Başka okulda görevli / görevlendirme günleri. Bu günler kesinlikle kullanılmaz.', 'gfull'),
-      ),
-      el('div', { class: 'satir' },
+      alan('Okula hiç gelmediği gün(ler)',
+        el('div', { style: { display: 'flex', gap: '14px', flexWrap: 'wrap', paddingTop: '4px' } },
+          G.map((g, d) => onayKutu(g, (yerel.kapaliGunler || []).indexOf(d) >= 0, v => {
+            const i = yerel.kapaliGunler.indexOf(d);
+            if (v && i < 0) yerel.kapaliGunler.push(d);
+            if (!v && i >= 0) yerel.kapaliGunler.splice(i, 1);
+          }))),
+        'Başka okulda görevli / görevlendirme günleri. Bu günler kesinlikle kullanılmaz.'),
+      el('div', { class: 'form-grid-2' },
         alan('Haftada bir gün tamamen boş olsun',
           secim([{ deger: '', ad: '— istemiyor —' }].concat(G.map((g, d) => ({ deger: String(d), ad: g }))),
             yerel.bosGunIstegi == null ? '' : String(yerel.bosGunIstegi),
-            v => { yerel.bosGunIstegi = v === '' ? null : Number(v); }), null, 'g2'),
-        alan('Bu istek',
+            v => { yerel.bosGunIstegi = v === '' ? null : Number(v); })),
+        alan('Boş gün isteğinin türü',
           secim([{ deger: 'kesin', ad: 'Kesin (mutlaka olsun)' }, { deger: 'tercih', ad: 'Tercih (olursa iyi olur)' }],
             yerel.bosGunKesin === false ? 'tercih' : 'kesin',
-            v => { yerel.bosGunKesin = v === 'kesin'; }), null, 'g1'),
+            v => { yerel.bosGunKesin = v === 'kesin'; })),
         alan('Ders saati tercihi',
           secim([...TERCIH,{deger:'ilk',ad:'Sabah ilk dersler dolu (1. ders)'},{deger:'son',ad:'Son dersler dolu olsun'}], yerel.yogunluk || yerel.tercih || 'yok', v => {
             yerel.yogunluk = ['ilk','son'].includes(v)?v:null;
             yerel.tercih = v==='ilk'?'sabah':v==='son'?'ogleden_sonra':v;
-          }), null, 'g2'),
+          })),
         alan('Günlük en fazla ders',
-          girdi('number', yerel.maxGunlukSaat, v => { yerel.maxGunlukSaat = v; }, { min: 1, max: 12, placeholder: 'sınır yok' }), null, 'g1'),
-      ),
-      el('div', { class: 'satir' },
+          girdi('number', yerel.maxGunlukSaat, v => { yerel.maxGunlukSaat = v; }, { min: 1, max: 12, placeholder: 'sınır yok' })),
         alan('İstek önceliği (1 en düşük — 5 en yüksek)',
           girdi('number', oncelik, v => { oncelik = v || 3; }, { min: 1, max: 5 }),
-          'Program sıkışırsa düşük öncelikli istekler önce feda edilir ve size raporlanır.', 'g1'),
+          'Program sıkışırsa düşük öncelikli istekler önce feda edilir ve size raporlanır.'),
         alan('Nöbet durumu',
-          el('div', { style: { paddingTop: '4px' } },
-            onayKutu('Bu öğretmen nöbet tutamaz (özel durum)', nobetTutmaz, v => { nobetTutmaz = v; })), null, 'g2'),
-      ),
-      el('div', { class: 'satir' },
+          el('div', { style: { paddingTop: '7px' } }, nobetOnayLabel)),
         alan('Nöbet günü nasıl belirlensin?',
-          secim(NOBET_SECIM, nobetGunSecimi, v => { nobetGunSecimi = v; }), null, 'g2'),
+          secim(NOBET_SECIM, nobetGunSecimi, v => { nobetGunSecimi = v; })),
         alan('Nöbet günü (elle seçim için)',
           secim([{ deger: '', ad: '— yok —' }].concat(G.map((g, d) => ({ deger: String(d), ad: g }))),
-            nobetGunu == null ? '' : String(nobetGunu), v => { nobetGunu = v === '' ? null : Number(v); }), null, 'g2'),
+            nobetGunu == null ? '' : String(nobetGunu), v => { nobetGunu = v === '' ? null : Number(v); })),
       ),
       el('div', { class: 'alan' },
         el('label', {}, 'Kapalı saatler (kırmızı = o saatte ders verilemez)'),
@@ -270,7 +632,7 @@
                 String(kisaAdet), v => { kisaAdet = Number(v) || 2; }, { style: 'width:82px;padding:3px 6px' })),
             el('button', {
               class: 'btn kucuk', onclick: () => aralikKapat(0, kisaAdet),
-            }, '🌅 İlk saatleri kapat (çocuk / süt izni)'),
+            }, '🌅 İlk saatleri kapat (çocuk bırakma vb.)'),
             el('button', {
               class: 'btn kucuk', onclick: () => aralikKapat(maxH - kisaAdet, maxH),
             }, '🌇 Son saatleri kapat'),
@@ -350,22 +712,6 @@
     const eslemeKutu = el('div', { class: 'satir' },
       ALANLAR.map(a => alan(a.ad,
         secim(secenekler, String(eslesme[a.k]), v => { eslesme[a.k] = Number(v); }), null, 'g2')));
-
-    let kisaAdet = Math.min(2, maxH);
-    const izgarayiYenile = () => {
-      hucreler.forEach((td, i) => {
-        const d = Math.floor(i / maxH), h = i % maxH;
-        td.className = yerel.kapaliSaatler.some(k => k[0] === d && k[1] === h) ? 'kapali' : 'acik';
-      });
-    };
-    const aralikKapat = (bas, bit) => {
-      G.forEach((g, d) => {
-        for (let h = Math.max(0, bas); h < Math.min(maxH, bit); h++) {
-          if (!yerel.kapaliSaatler.some(k => k[0] === d && k[1] === h)) yerel.kapaliSaatler.push([d, h]);
-        }
-      });
-      izgarayiYenile();
-    };
 
     const govde = el('div', {},
       el('div', { class: 'uyari bilgi', html:
@@ -482,7 +828,7 @@
         const tr = String(al('tercih')).toLocaleLowerCase('tr');
         if (tr) o.kisitlar.yogunluk = null;
         if (tr.includes('sabah')) o.kisitlar.tercih = 'sabah';
-        else if (tr.includes('öğle') || tr.includes('ogle')) o.kisitlar.tercih = 'ogleden_sonra';
+        else if (tr.includes('öğle') || tr.includes('ogle') || tr.includes('ilk dersleri boş') || tr.includes('ilk dersler boş') || tr.includes('sondan')) o.kisitlar.tercih = 'ogleden_sonra';
         else if (reset(tr)) o.kisitlar.tercih = 'yok';
         else if (tr) hata('Saat tercihi geçersiz.');
 
@@ -524,7 +870,11 @@
       (k.kapaliGunler || []).forEach(d => istekler.push({ t: 'Okulda değil', v: G[d], s: 'kirmizi' }));
       if (k.bosGunIstegi != null) istekler.push({ t: 'Boş gün', v: G[k.bosGunIstegi] + (k.bosGunKesin === false ? ' (tercih)' : ' (kesin)'), s: 'mavi' });
       if (k.tercih === 'sabah') istekler.push({ t: 'Tercih', v: k.yogunluk==='ilk'?'Sabah ilk dersler dolu':'Sabah saatleri', s: 'sari' });
-      if (k.tercih === 'ogleden_sonra') istekler.push({ t: 'Tercih', v: k.yogunluk==='son'?'Son dersler dolu':'Öğleden sonra', s: 'sari' });
+      if (k.tercih === 'ogleden_sonra') istekler.push({ t: 'Tercih', v: k.yogunluk==='son'?'Son dersler dolu':'İlk dersleri boş (sondan)', s: 'sari' });
+      if (k.sutIzni && k.sutIzni.aktif) {
+        const sh = Store.sutIzniSaatleri(k.sutIzni, 'sabah', s);
+        istekler.push({ t: '🍼 Süt izni', v: sh.toplamDk + ' dk (' + sh.araliklarMetin + ' · ' + sh.kapaliDersEtiket + ')', s: 'mavi' });
+      }
       if ((k.kapaliSaatler || []).length) istekler.push({ t: 'Kapalı saat', v: k.kapaliSaatler.length + ' saat', s: 'gri' });
       if (k.maxGunlukSaat) istekler.push({ t: 'Günlük üst sınır', v: k.maxGunlukSaat + ' saat', s: 'gri' });
       if (o.nobetTutmaz) istekler.push({ t: 'Nöbet', v: 'Tutamaz', s: 'kirmizi' });
@@ -554,7 +904,7 @@
       kutu(istekli.length, 'İsteği olan'),
       kutu(s.ogretmenler.filter(o => o.kisitlar.bosGunIstegi != null).length, 'Boş gün isteyen'),
       kutu(s.ogretmenler.filter(o => o.kisitlar.tercih === 'sabah').length, 'Sabah isteyen'),
-      kutu(s.ogretmenler.filter(o => o.kisitlar.tercih === 'ogleden_sonra').length, 'Öğleden sonra isteyen'),
+      kutu(s.ogretmenler.filter(o => o.kisitlar.tercih === 'ogleden_sonra').length, 'İlk dersleri boş isteyen'),
       kutu(coklu.length, 'Birden çok isteği olan')));
 
     if (coklu.length) {
@@ -568,7 +918,7 @@
           if (typeof k.bosGunIstegi === 'number')
             t.push((k.bosGunKesin !== false ? 'kesin' : 'tercihli') + ' boş gün: ' + s.ayarlar.gunler[k.bosGunIstegi]);
           if (k.tercih === 'sabah') t.push('sabah tercihi');
-          if (k.tercih === 'ogleden_sonra') t.push('öğleden sonra tercihi');
+          if (k.tercih === 'ogleden_sonra') t.push('ilk dersleri boş tercihi');
           if (k.maxGunlukSaat) t.push('günlük azami ' + k.maxGunlukSaat + ' saat');
           if ((k.kapaliSaatler || []).length) t.push(k.kapaliSaatler.length + ' kapalı saat');
           return '• <b>' + UI.esc(o.ad) + '</b> — ' + UI.esc(t.join(' + '));

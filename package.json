@@ -1,6 +1,6 @@
 {
   "name": "ders-programi",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "description": "Okul Ders Programı Hazırlama ve WhatsApp Gönderim Uygulaması",
   "main": "electron/main.js",
   "author": "Okul Ders Programı",

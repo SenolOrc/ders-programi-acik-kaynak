@@ -52,11 +52,11 @@ button, input, select, textarea { font: inherit; color: inherit; }
 #ana { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 
 #ustBar {
-  height: 50px; flex: none; background: var(--panel); border-bottom: 1px solid var(--line);
-  display: flex; align-items: center; gap: 10px; padding: 0 16px;
+  min-height: 50px; flex: none; background: var(--panel); border-bottom: 1px solid var(--line);
+  display: flex; align-items: center; gap: 8px 10px; padding: 6px 16px; flex-wrap: wrap;
 }
 #ustBar h1 { font-size: 18px; margin: 0; font-weight: 700; letter-spacing: -.01em; white-space: nowrap; }
-#ustBar .sag { margin-left: auto; display: flex; gap: 7px; align-items: center; flex-wrap: nowrap; }
+#ustBar .sag { margin-left: auto; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 #kayitDurum { font-size: 11.5px; color: var(--muted); white-space: nowrap; margin-right: 4px; }
 
 #icerik { flex: 1; overflow: auto; padding: 16px; }
@@ -74,26 +74,33 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .kart .govde { padding: 14px; }
 .kart .govde.sikisik { padding: 0; }
 
-.satir { display: flex; gap: 12px; flex-wrap: wrap; }
+.satir { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-start; }
 .satir > * { min-width: 0; }
+.form-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; align-items: start; }
+.form-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 14px; align-items: start; }
+.form-grid-2 > .alan, .form-grid-3 > .alan { min-width: 0; }
 .alan { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
 .alan > label { font-size: 11.5px; font-weight: 600; color: var(--muted); }
 .alan > .ipucu { font-size: 11px; color: var(--muted); }
 .g1 { flex: 1 1 150px; } .g2 { flex: 2 1 260px; } .g3 { flex: 3 1 380px; } .gfull { flex: 1 1 100%; }
 
 input[type=text], input[type=number], input[type=time], input[type=date], input[type=search], select, textarea {
-  padding: 6px 9px; border: 1px solid var(--line); border-radius: 6px; background: #fff; width: 100%;
+  padding: 6px 9px; border: 1px solid var(--line); border-radius: 6px; background: #fff; width: 100%; max-width: 100%;
 }
+select { text-overflow: ellipsis; }
 input:focus, select:focus, textarea:focus { outline: 2px solid rgba(31,95,191,.28); border-color: var(--brand); }
 textarea { resize: vertical; min-height: 70px; font-family: inherit; }
-input[type=checkbox] { width: 15px; height: 15px; accent-color: var(--brand); }
+input[type=checkbox] { width: 15px; height: 15px; accent-color: var(--brand); flex: none; }
 
 .arama-kutu { width: 240px; max-width: 100%; padding: 4px 9px !important; font-size: 12.5px; }
 
 .alan > input[type=text], .alan > select { max-width: 420px; }
-.alan > input[type=number] { max-width: 120px; }
+.alan > input[type=number] { max-width: 140px; }
 .alan > input[type=time], .alan > input[type=date] { max-width: 160px; }
 .alan > textarea { max-width: 100%; }
+.modal .alan > input[type=text], .modal .alan > select, .modal .alan > input[type=number], .modal .alan > input[type=time] { max-width: 100%; }
+.form-grid-2 .alan > input[type=text], .form-grid-2 .alan > select, .form-grid-2 .alan > input[type=number],
+.form-grid-3 .alan > input[type=text], .form-grid-3 .alan > select, .form-grid-3 .alan > input[type=number] { max-width: 100%; }
 label.onay { display: flex; align-items: center; gap: 7px; font-size: 13px; cursor: pointer; }
 
 .btn {

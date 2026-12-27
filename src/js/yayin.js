@@ -42,7 +42,7 @@
             if(k.kapaliGunler?.includes(d)||(k.bosGunIstegi===d&&k.bosGunKesin!==false)||
                k.kapaliSaatler?.some(v=>v[0]===d&&v[1]===h))errors.push(loc+' • '+ogr.ad+' uygun değil.');
           }
-          if(h+1<(l.enErkenSaat||1)||h+1>(l.enGecSaat||12))errors.push(loc+' • Ders saat sınırı aşıldı.');
+          if(h+1<(l.enErkenSaat||1)||h+1>(l.enGecSaat||12)||l.kapaliSaatler?.some(v=>v[0]===d&&v[1]===h))errors.push(loc+' • Ders zaman tablosu / saat sınırı aşıldı.');
           const bas=dk(z[h].bas),bit=bas+A.dersSuresi;
           if(bit>1440||(h&&bas<=dk(z[h-1].bas)))errors.push(loc+' • Zil saati ertesi güne geçti.');
           const havuz=(a.havuzId||'').trim();

@@ -115,12 +115,14 @@
     const dersAd = {};
     (state.dersler || []).forEach(d => { dersAd[d.id] = d.ad; });
 
-    // Ders bazlı saat sınırları (1 tabanlı girilir, 0 tabanlı kullanılır)
+    // Ders bazlı saat sınırları ve kapalı gün-saatler (1 tabanlı girilir, 0 tabanlı kullanılır)
     const dersSinir = {};
     (state.dersler || []).forEach(d => {
+      const kapSet = new Set((d.kapaliSaatler || []).map(z => z[0] + ':' + z[1]));
       dersSinir[d.id] = {
         enErken: d.enErkenSaat ? Math.max(0, Number(d.enErkenSaat) - 1) : 0,
         enGec: d.enGecSaat ? (Number(d.enGecSaat) - 1) : 99,
+        kapali: kapSet.size ? kapSet : null,
       };
     });
 
@@ -150,12 +152,17 @@
     const benzersizOda = (uyeler) => [...new Set(uyeler.map(u => u.di).filter(d => d >= 0))];
     const sinirBirlestir = (liste) => {
       let en = 0, ge = 99;
+      let kapali = null;
       liste.forEach(a => {
-        const x = dersSinir[a.dersId] || { enErken: 0, enGec: 99 };
+        const x = dersSinir[a.dersId] || { enErken: 0, enGec: 99, kapali: null };
         if (x.enErken > en) en = x.enErken;
         if (x.enGec < ge) ge = x.enGec;
+        if (x.kapali) {
+          if (!kapali) kapali = new Set();
+          x.kapali.forEach(k => kapali.add(k));
+        }
       });
-      return { enErken: en, enGec: ge };
+      return { enErken: en, enGec: ge, dersKapali: kapali };
     };
 
     tekil.forEach(a => {
@@ -167,7 +174,7 @@
         ci: u.ci, oi: u.oi, di: u.di,
         dersId: a.dersId, dersAdi: dersAd[a.dersId] || '?',
         saat: Number(a.haftalikSaat) || 0, bolunme: a.bolunme || null,
-        gunlukAzamiBlok: 1, enErken: sn.enErken, enGec: sn.enGec, havuzId: null,
+        gunlukAzamiBlok: 1, enErken: sn.enErken, enGec: sn.enGec, dersKapali: sn.dersKapali, havuzId: null,
       });
     });
     Object.keys(havuzlar).forEach(hid => {
@@ -181,7 +188,7 @@
         ci: u[0].ci, oi: u[0].oi, di: u[0].di,
         dersId: grup[0].dersId, dersAdi: (dersAd[grup[0].dersId] || '?') + ' (havuz: ' + hid + ')',
         saat, bolunme: grup[0].bolunme || null,
-        gunlukAzamiBlok: 1, enErken: sn.enErken, enGec: sn.enGec, havuzId: hid,
+        gunlukAzamiBlok: 1, enErken: sn.enErken, enGec: sn.enGec, dersKapali: sn.dersKapali, havuzId: hid,
       });
     });
 
@@ -351,11 +358,29 @@
     return Math.max(1,Math.ceil(parcala(+a.haftalikSaat,a.bolunme,gun).length / Math.max(1,acik)));
   }
 
+  function teneffusDk(a, grup, dersNo) {
+    const map = a.ozelTeneffusler || {};
+    const ozel = a.ogretimSekli === 'ikili'
+      ? (map[grup + ':' + dersNo] ?? map[String(dersNo)])
+      : map[String(dersNo)];
+    if (ozel != null && ozel !== '' && Number.isFinite(Number(ozel))) return Number(ozel);
+    if (a.ogretimSekli !== 'ikili' && a.ogleArasiSonrasi && dersNo === a.ogleArasiSonrasi) {
+      return Number(a.ogleArasiDakika ?? a.teneffus ?? 10);
+    }
+    return Number(a.teneffus ?? 10);
+  }
+
   function dakika(a, grup, h) {
     const ogle = grup === 'ogle';
-    const saat = ogle ? a.ikili.ogleBaslangic || '12:40' : a.ikili.sabahBaslangic || '07:30';
+    const g = a.ogretimSekli === 'ikili' ? (ogle ? 'ogle' : 'sabah') : 'normal';
+    const saat = a.ogretimSekli === 'ikili'
+      ? (ogle ? a.ikili.ogleBaslangic || '12:40' : a.ikili.sabahBaslangic || '07:30')
+      : (a.ilkDersSaati || '08:30');
     const [s, dk] = saat.split(':').map(Number);
-    return s * 60 + dk + h * ((a.dersSuresi || 40) + (a.teneffus ?? 10));
+    let t = s * 60 + dk;
+    const dur = a.dersSuresi || 40;
+    for (let i = 0; i < h; i++) t += dur + teneffusDk(a, g, i + 1);
+    return t;
   }
 
   function createWorkspace(M, ayarlar) {
@@ -458,6 +483,9 @@
     const a = M.atamalar[p.ai];
     if (h < 0 || h + p.len > a.gunUzunluk[d]) return false;
     if (h < a.enErken || (h + p.len - 1) > a.enGec) return false;
+    if (a.dersKapali) {
+      for (let k = 0; k < p.len; k++) if (a.dersKapali.has(d + ':' + (h + k))) return false;
+    }
     if (blokSinirEngel(WS.ayarlar, p.len, d, h, a.gunUzunluk[d])) return false;
     if (WS.atamaGun[p.ai][d] >= a.gunlukAzamiBlok) return false;
 
@@ -584,14 +612,28 @@
         ? (bosluk * 18 + Math.max(0, bosluk - 2) * 40)
         : (bosluk * W.ogretmenBosluk + Math.max(0, bosluk - 1) * 260);
 
-      // T2: gün tamamen sabaha sığabilecekken öğleden sonraya taşmış
-      if (!nobetGunu && ogleSonrasi > 0 && sabah > 0 && ogleden > 0 && adet <= ogleSonrasi) {
+      // T2: gün tamamen sabaha sığabilecekken öğleden sonraya taşmış (ilk dersleri boş isteyenlerde uygulanmaz)
+      if (!nobetGunu && ogleSonrasi > 0 && sabah > 0 && ogleden > 0 && adet <= ogleSonrasi && (WS.cakisan || ogr.tercih !== 'ogleden_sonra')) {
         cost += W.sabahSarkma;
       }
       // T7: özel tercihi olmayanlarda dersi günün erken saatlerine çek (ikilide karma gün hariç)
       if (!ogr.yogunluk && ogr.tercih === 'yok' && ilk > 0 && !(WS.cakisan && sabah > 0 && ogleden > 0)) cost += ilk * W.erkenlik;
       if (ogr.tercih === 'sabah' && ogledenTercih > 0) cost += ogledenTercih * W.zamanTercihi;
-      if (ogr.tercih === 'ogleden_sonra' && sabahTercih > 0) cost += sabahTercih * W.zamanTercihi;
+      if (ogr.tercih === 'ogleden_sonra') {
+        if (WS.cakisan) {
+          if (sabahTercih > 0) cost += sabahTercih * W.zamanTercihi;
+        } else {
+          // İlk dersleri boş (sondan başa kademeli dolum): 1. ve 2. ders en ağır, son derse doğru pürüzsüz azalır
+          let ters = 0;
+          const payda = Math.max(1, H - 1);
+          for (let h = 0; h < H; h++) {
+            if (grid[ix(d, h, H)] !== -1) {
+              ters += ((H - 1 - h) / payda) * 1.1 + (h === 0 ? 0.9 : h === 1 ? 0.5 : 0);
+            }
+          }
+          cost += Math.round(ters * W.zamanTercihi);
+        }
+      }
       if (ogr.bosGun === d && !ogr.bosGunHard) cost += adet * W.bosGun;
       // İstek her şubenin o günkü ilk veya son dersine göre puanlanır.
       if (ogr.yogunluk) {
@@ -710,13 +752,33 @@
     return sira;
   }
 
-  function adaylar(M, WS, pi) {
+  function tersDolumTercihMi(M, WS, p) {
+    if (WS.cakisan) return false;
+    const a = M.atamalar[p.ai];
+    let ters = false;
+    for (let i = 0; i < a.tumOgrler.length; i++) {
+      const o = M.ogretmenler[a.tumOgrler[i]];
+      if (!o) continue;
+      if (o.tercih === 'sabah' || o.yogunluk === 'ilk') return false;
+      if (o.tercih === 'ogleden_sonra' || o.yogunluk === 'son') ters = true;
+    }
+    return ters;
+  }
+
+  function adaylar(M, WS, pi, tersIzin) {
     const p = M.parcalar[pi];
     const out = [];
+    const ters = tersIzin && tersDolumTercihMi(M, WS, p);
     for (let d = 0; d < WS.G; d++) {
       const gl = M.siniflar[p.ci].gunUzunluk[d];
-      for (let h = 0; h + p.len <= gl; h++) {
-        if (uygunMu(M, WS, p, d, h)) out.push([d, h]);
+      if (ters) {
+        for (let h = gl - p.len; h >= 0; h--) {
+          if (uygunMu(M, WS, p, d, h)) out.push([d, h]);
+        }
+      } else {
+        for (let h = 0; h + p.len <= gl; h++) {
+          if (uygunMu(M, WS, p, d, h)) out.push([d, h]);
+        }
       }
     }
     return out;
@@ -755,7 +817,7 @@
     for (let s = 0; s < sira.length; s++) {
       const pi = sira[s];
       const p = M.parcalar[pi];
-      const cands = adaylar(M, WS, pi);
+      const cands = adaylar(M, WS, pi, !safFaz1);
 
       if (!cands.length) {
         if (!zorlaYerlestir(M, WS, pi, 0) && !firlatmaZinciri(M, WS, pi, 5, 180)) basarisiz.push(pi);
@@ -1094,7 +1156,7 @@
 
     const yerlestirmeyiDene = (pi) => {
       if (M.parcalar[pi].gun >= 0) return true;
-      const cands = adaylar(M, WS, pi);
+      const cands = adaylar(M, WS, pi, !safFaz1);
       if (cands.length) {
         const en = safFaz1 ? cands[rnd(Math.min(3, cands.length))] : enIyiAday(M, WS, pi, cands);
         M.parcalar[pi].gun = en[0]; M.parcalar[pi].saat = en[1];
@@ -1255,8 +1317,9 @@
       }
       if (!adet) continue;
       const bosluk = (son - ilk + 1) - adet;
-      const sarkma = ogleSonrasi > 0 && sabah > 0 && ogleden > 0 && adet <= ogleSonrasi;
-      const tercihIhlal = (ogr.tercih === 'sabah' && ogleden > 0) || (ogr.tercih === 'ogleden_sonra' && sabah > 0);
+      const sarkma = ogleSonrasi > 0 && sabah > 0 && ogleden > 0 && adet <= ogleSonrasi && (WS.cakisan || ogr.tercih !== 'ogleden_sonra');
+      const tercihIhlal = (ogr.tercih === 'sabah' && ogleden > 0) ||
+        (ogr.tercih === 'ogleden_sonra' && (WS.cakisan ? sabah > 0 : (ilk <= 1 || son < H - 1)));
       if (ogr.yogunluk || bosluk > 0 || sarkma || tercihIhlal || (ogr.bosGun === d && !ogr.bosGunHard)) {
         out.push({ d, ilk, son, adet, bosluk, sarkma, tercihIhlal });
       }
@@ -1610,9 +1673,26 @@
       for(let m=1;m<size;m++){
         const n=pop[m],last=31-Math.clz32(m),first=31-Math.clz32(m&-m);
         const gap=last-first+1-n;
-        const wrong=o.tercih==='sabah'?pop[m&~morning]:o.tercih==='ogleden_sonra'?pop[m&morning]:0;
-        const edge=o.yogunluk==='ilk'?first:o.yogunluk==='son'?H-1-last:0;
-        const tercihCeza=Math.round((wrong*2.0 + (edge>0 ? 4 + edge*1.8 : 0))*tAgir);
+        let tercihPuani=0;
+        if(o.tercih==='sabah'){
+          const wrong=pop[m&~morning];
+          const edge=o.yogunluk==='ilk'?first:0;
+          tercihPuani=wrong*2.0 + (edge>0 ? 4 + edge*1.8 : 0);
+        }else if(o.tercih==='ogleden_sonra'){
+          // Normal tekli okulda: ilk dersleri boş — son dersten ilk derse kademeli ağırlık (boşluktan hafif)
+          const wrong=pop[m&morning];
+          const ilkKalkan=((m&1)?0.9:0)+((m&2)?0.45:0);
+          const payda=Math.max(1,H-1);
+          const gecBonus=(H-1-last)/payda;
+          const edge=o.yogunluk==='son' ? (H-1-last) : 0;
+          tercihPuani=wrong*2.0 + ilkKalkan + gecBonus*0.5 + (edge>0 ? 4 + edge*1.8 : 0);
+        }else if(o.yogunluk==='ilk'){
+          tercihPuani=first>0 ? 4 + first*1.8 : 0;
+        }else if(o.yogunluk==='son'){
+          const sonBos=H-1-last;
+          tercihPuani=sonBos>0 ? 4 + sonBos*1.8 : 0;
+        }
+        const tercihCeza=Math.round(tercihPuani*tAgir);
         const gecSadece=(noPref && !hasBosGun && first>=Math.max(4,H-2))?10:0;
         const yorgun=Math.max(0,n-yorgunEsik)*14 + Math.max(0,n-yorgunEsik-1)*20;
         const kisaGun=(n===1?tekGunCeza:(n===2?ikiGunCeza:0));
@@ -2478,7 +2558,7 @@
       const onc = typeof o.oncelik === 'number' ? o.oncelik : 3;
       if (k.tercih && k.tercih !== 'yok') {
         list.push({ anahtar: o.id + ':tercih', ogretmenId: o.id, ogretmen: o.ad, onc, seviye: 1,
-          tip: 'Zaman tercihi', detay: (k.tercih === 'sabah' ? 'Sabah saatleri' : 'Öğleden sonra') + ' tercihi' });
+          tip: 'Zaman tercihi', detay: (k.tercih === 'sabah' ? 'Sabah saatleri' : (state.ayarlar?.ogretimSekli === 'ikili' ? 'Öğleden sonra' : 'İlk dersleri boş (sondan doldur)')) + ' tercihi' });
       }
       if (typeof k.bosGunIstegi === 'number' && k.bosGunKesin === false) {
         list.push({ anahtar: o.id + ':bosGun', ogretmenId: o.id, ogretmen: o.ad, onc, seviye: 2,
@@ -2560,10 +2640,9 @@
       const gu = sinifGunUzunluklari(state, s);
       if (!ikili) {
         const time=A.ilkDersSaati??'08:30';
-        const [hh,mm]=time.split(':').map(Number);
-        const n=Math.max(...gu),dur=A.dersSuresi??40,gap=A.teneffus??10;
-        const extra=A.ogleArasiSonrasi>0&&A.ogleArasiSonrasi<n?Math.max(0,(A.ogleArasiDakika??0)-gap):0;
-        if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||hh*60+mm+n*dur+(n-1)*gap+extra>1440)
+        const n=Math.max(...gu),dur=A.dersSuresi??40;
+        const sonBitis = n > 0 ? dakika(A, 'normal', n - 1) + dur : 0;
+        if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||sonBitis>1440)
           hatalar.push(s.ad+' • Başlangıç saatini kontrol edin. Dersler aynı gün bitmeli.');
       }
       const kapasite = gu.reduce((a, b) => a + b, 0);
@@ -3049,9 +3128,9 @@
         const gl = a.gunUzunluk[d];
         for (let h = 0; h + p.len <= gl; h++) {
           toplamYuva++;
-          if (h < a.enErken || (h + p.len - 1) > a.enGec) {
+          if (h < a.enErken || (h + p.len - 1) > a.enGec || (a.dersKapali && (() => { for (let k = 0; k < p.len; k++) if (a.dersKapali.has(d + ':' + (h + k))) return true; return false; })())) {
             lokal.dersSinir++;
-            ekleNeden('dersSinir:' + a.dersId, { tur: 'dersSinir', etiket: a.dersAdi + ' saat sınırı', onerilenEylem: 'Dersin en erken/en geç saat sınırını genişletin.' });
+            ekleNeden('dersSinir:' + a.dersId, { tur: 'dersSinir', etiket: a.dersAdi + ' zaman tablosu / saat sınırı', onerilenEylem: 'Dersin zaman tablosundaki kapalı saatleri veya en erken/en geç saat sınırını genişletin.' });
             continue;
           }
           if (WS.atamaGun[p.ai][d] >= a.gunlukAzamiBlok) {
@@ -3249,8 +3328,9 @@
       const ad = ogrAd(c.ogretmenId);
       const ders = state.dersler.find(x=>x.id===c.dersId);
       if (!ders || !ogr) { hatalar.push('Öğretmen veya ders bulunamadı.'); continue; }
-      if (h+1 < (ders.enErkenSaat || 1) || h+1 > (ders.enGecSaat || 12))
-        hatalar.push(ders.ad + ' dersinin saat sınırı aşılıyor.');
+      if (h+1 < (ders.enErkenSaat || 1) || h+1 > (ders.enGecSaat || 12) ||
+          (ders.kapaliSaatler || []).some(z => z[0] === d && z[1] === h))
+        hatalar.push(ders.ad + ' dersinin zaman tablosu / saat sınırı aşılıyor.');
       if ((k.kapaliGunler || []).includes(d) || (k.bosGunIstegi === d && k.bosGunKesin !== false) ||
           (k.kapaliSaatler || []).some(z=>z[0]===d && z[1]===h))
         hatalar.push(ad + ' bu saatte uygun değil.');

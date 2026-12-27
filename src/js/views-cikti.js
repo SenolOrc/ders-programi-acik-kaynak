@@ -51,11 +51,77 @@
     };
 
     const btn = (metin, fn, sinif) => el('button', { class: 'btn ' + (sinif || ''), onclick: () => sar(fn) }, metin);
+    const pdfOnizle = (baslik, html, dosyaAdi) => {
+      const fr = el('iframe', {
+        style: { width: '100%', height: '74vh', border: '1px solid #cbd5e1', borderRadius: '6px', background: '#fff' },
+      });
+      fr.srcdoc = html;
+      modal('👁️ ' + baslik + ' — Resmi PDF Önizleme', fr, [
+        { text: 'Kapat' },
+        { text: '🖨️ Yazdır', onclick: () => { window.api.print.html(html, true); return false; } },
+        { text: '📄 PDF Kaydet', sinif: 'ana', onclick: () => { sar(() => window.api.pdf.saveSingle(html, dosyaAdi || 'Cikti', true)); } },
+      ], '96vw');
+    };
+
+    /* --- Resmi Yazdırma & El Programı Ayarları --- */
+    const ay = Rapor.ciktiAyar(s);
+    const idImz = Rapor.idareImzalari ? Rapor.idareImzalari(s) : [];
+    const varsMudurYard = (s.cikti && s.cikti.mudurYardimcisi) || (idImz.find(x => /yard/i.test(x.unvan || '')) || {}).ad || '';
+    const varsOkulMudur = (s.cikti && s.cikti.okulMuduru) || (idImz.find(x => /müdür/i.test(x.unvan || '') && !/yard/i.test(x.unvan || '')) || {}).ad || '';
+    const ckGuncelle = (fn) => Store.guncelle(st => { st.cikti = st.cikti || {}; fn(st.cikti, st.meta); });
+    const imzaSenkron = (c, yardAd, mudurAd) => {
+      if (yardAd !== undefined) c.mudurYardimcisi = yardAd;
+      if (mudurAd !== undefined) c.okulMuduru = mudurAd;
+      c.imzalar = [
+        { unvan: 'Müdür Yardımcısı', ad: (c.mudurYardimcisi || '').trim() },
+        { unvan: 'Okul Müdürü', ad: (c.okulMuduru || '').trim() },
+      ];
+    };
+    kap.appendChild(kart('🏛️ Resmi Başlık, İmzalar ve El Programı Ayarları (MEB Şablonu)',
+      el('div', {},
+        el('div', { class: 'satir' },
+          alan('Üst Kurum', girdi('text', ay.ustKurum, v => ckGuncelle((_c, m) => { m.ustKurum = v; }), { placeholder: 'T.C.' }), null, 'g1'),
+          alan('İl / İlçe (Valilik / Kaymakamlık)', girdi('text', ay.ilIlce, v => ckGuncelle((_c, m) => { m.ilIlce = v; }), { placeholder: 'Örn. ANKARA VALİLİĞİ · ÇANKAYA KAYMAKAMLIĞI' }), null, 'g2'),
+          alan('Yazı Sayısı', girdi('text', ay.sayi, v => ckGuncelle(c => { c.sayi = v; }), { placeholder: 'Örn. 903/' }), null, 'g1'),
+          alan('Tarih (boş = bugün)', girdi('text', (s.cikti && s.cikti.tarih) || '', v => ckGuncelle(c => { c.tarih = v; }), { placeholder: Rapor.bugun() }), null, 'g1')),
+        el('div', { class: 'satir' },
+          alan('Müdür Yardımcısı (Düzenleyen — PDF Alt İmza)', girdi('text', varsMudurYard, v => ckGuncelle(c => imzaSenkron(c, v, undefined)), { placeholder: 'Adı Soyadı' }), null, 'g2'),
+          alan('Okul Müdürü (Onaylayan — PDF Alt İmza)', girdi('text', varsOkulMudur, v => ckGuncelle(c => imzaSenkron(c, undefined, v)), { placeholder: 'Adı Soyadı' }), null, 'g2')),
+        el('div', { class: 'satir' },
+          alan('Öğretmen El Programı Düzeni', secim([
+            { deger: 'dikey', ad: 'Günler Yukarıda (Dikey · Birleştirilmiş Bloklu)' },
+            { deger: 'yatay', ad: 'Günler Solda, Dersler Soldan Sağa (Klasik Yatay MEB)' },
+          ], ay.ogretmenYon, v => ckGuncelle(c => { c.ogretmenYon = v; })), null, 'g2'),
+          alan('Sayfa Düzeni (Toplu Öğretmen PDF)', secim([
+            { deger: 'ayri', ad: 'Her öğretmende yeni sayfa (A4)' },
+            { deger: 'coklu', ad: 'Kağıt tasarrufu (kesim çizgili · 1 A4\'e 2 öğretmen)' },
+          ], ay.sayfaBasi ? 'ayri' : 'coklu', v => ckGuncelle(c => { c.sayfaBasi = v === 'ayri'; })), null, 'g2'),
+          alan('Yazı Boyutu', secim([
+            { deger: 'oto', ad: 'Otomatik' },
+            { deger: '8', ad: '8 pt' }, { deger: '9', ad: '9 pt' },
+            { deger: '10', ad: '10 pt' }, { deger: '11', ad: '11 pt' },
+          ], ay.yaziBoyutu, v => ckGuncelle(c => { c.yaziBoyutu = v; })), null, 'g1')),
+        el('div', { class: 'satir' },
+          alan('Tebliğ Altyazısı (boş = varsayılan resmi metin)', girdi('text', (s.cikti && s.cikti.tebligMetni) || '',
+            v => ckGuncelle(c => { c.tebligMetni = v; }),
+            { placeholder: 'Yukarıdaki haftalık ders programı ve nöbet görevi ... tarihinde şahsınıza tebliğ edilmiştir.' }), null, 'g3'),
+          alan('Nöbet Hücre Yazısı', girdi('text', (s.cikti && s.cikti.nobetYazi) || '',
+            v => ckGuncelle(c => { c.nobetYazi = v; }), { placeholder: 'NÖBET' }), null, 'g1')),
+        el('div', { style: { display: 'flex', gap: '16px', flexWrap: 'wrap', marginTop: '4px' } },
+          onayKutu('Resmi T.C. / Müdürlük üst başlığı', ay.resmiBaslik, v => ckGuncelle(c => { c.resmiBaslik = v; })),
+          onayKutu('Ders saatlerini yaz (08:10–08:50)', ay.hucreSaat, v => ckGuncelle(c => { c.hucreSaat = v; })),
+          onayKutu('Öğretmen ders listesini alta ekle', ay.dersListesi, v => ckGuncelle(c => { c.dersListesi = v; })),
+          onayKutu('Tebellüğ ("Aslını teslim aldım") imza alanı', ay.tebligGoster, v => ckGuncelle(c => { c.tebligGoster = v; }))))));
 
     /* --- Öğretmen --- */
-    kap.appendChild(kart('👩‍🏫 Öğretmen Programları',
+    kap.appendChild(kart('👩‍🏫 Öğretmen El Programları (Resmi Tebliğ)',
       el('div', {},
         el('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
+          el('button', { class: 'btn', onclick: () => {
+            const ilk = Store.get().ogretmenler[0];
+            if (!ilk) return;
+            pdfOnizle(ilk.ad + ' — Öğretmen El Programı', Rapor.ogretmenPdf(ilk.id), ilk.ad + '-Program');
+          } }, '👁️ Örnek Önizle'),
           btn('📄 Hepsi Tek PDF (toplu yazdırma)', () =>
             window.api.pdf.saveSingle(Rapor.topluOgretmenPdf(), 'Ogretmen-Programlari', true), 'ana'),
           btn('⚠️ En Kötü 10 Öğretmen PDF', () =>
@@ -64,17 +130,21 @@
             window.api.pdf.saveMany(Store.get().ogretmenler.map(o => ({
               key:o.id, name: o.ad, html: Rapor.ogretmenPdf(o.id),
             })), 'Ogretmen-Programlari-' + Rapor.bugun().replace(/\./g, '-'), true)),
-          el('button', { class: 'btn', onclick: () => seciliOgretmen(sar) }, '✔️ Seçerek Al'),
+          el('button', { class: 'btn', onclick: () => seciliOgretmen(sar, pdfOnizle) }, '✔️ Branş / Kişi Seçerek Al'),
           el('button', { class: 'btn', onclick: () => window.api.print.html(Rapor.topluOgretmenPdf(), true) }, '🖨️ Yazıcıya Gönder'),
         ),
         el('div', { class: 'ipucu', style: { marginTop: '6px' } },
-          'Her öğretmenin programı ayrı sayfada, sayfanın altında adı soyadı ve haftalık ders saati yazar. ' +
-          'Nöbet günü ve yeri (ayarlıysa) program üzerinde gösterilir.'))));
+          'Üstte seçtiğiniz yatay/dikey düzen, kesim çizgili çoklu sayfa, Sayı/Tarih ve Tebellüğ imzasıyla üretilir.'))));
 
     /* --- Sınıf --- */
-    kap.appendChild(kart('🎓 Sınıf Programları',
+    kap.appendChild(kart('🎓 Sınıf Ders Programları (Resmi)',
       el('div', {},
         el('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
+          el('button', { class: 'btn', onclick: () => {
+            const ilk = Store.get().siniflar[0];
+            if (!ilk) return;
+            pdfOnizle(ilk.ad + ' — Sınıf Ders Programı', Rapor.sinifPdf(ilk.id), ilk.ad + '-Program');
+          } }, '👁️ Örnek Önizle'),
           btn('📄 Hepsi Tek PDF', () =>
             window.api.pdf.saveSingle(Rapor.topluSinifPdf(), 'Sinif-Programlari', true), 'ana'),
           btn('🗂️ Her Sınıf Ayrı Dosya', () =>
@@ -84,12 +154,29 @@
           el('button', { class: 'btn', onclick: () => window.api.print.html(Rapor.topluSinifPdf(), true) }, '🖨️ Yazıcıya Gönder'),
         ),
         el('div', { class: 'ipucu', style: { marginTop: '6px' } },
-          'Sınıf programlarının üstünde sınıf adı, rehber öğretmen ve oluşturma tarihi; altında dersler ve o derslere giren öğretmenler listelenir.'))));
+          'Resmi T.C. başlığı, birleştirilmiş bloklar, Sınıf Rehber Öğretmeni bilgisi, altta ders-öğretmen dağılımı ve onay imzalarıyla üretilir.'))));
+
+    /* --- Okul Çarşaf (Duvar) Programları --- */
+    kap.appendChild(kart('🗺️ Okul Çarşaf (Genel Duvar) Programları — Tüm Hafta Tek Çizelgede',
+      el('div', {},
+        el('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' } },
+          secim([
+            { deger: 'A3', ad: 'A3 Yatay (Önerilen)' },
+            { deger: 'A4', ad: 'A4 Yatay (Sıkı)' },
+          ], ay.carsafKagit, v => ckGuncelle(c => { c.carsafKagit = v; }), { style: 'width:auto' }),
+          el('button', { class: 'btn', onclick: () => pdfOnizle('Okul Çarşaf Sınıf Programı', Rapor.carsafSinifPdf(), 'Carsaf-Sinif-Programi') }, '👁️ Çarşaf Sınıf Önizle'),
+          btn('📄 Çarşaf Sınıf Programı PDF', () => window.api.pdf.saveSingle(Rapor.carsafSinifPdf(), 'Carsaf-Sinif-Programi', true), 'ana'),
+          el('button', { class: 'btn', onclick: () => pdfOnizle('Okul Çarşaf Öğretmen Programı', Rapor.carsafOgretmenPdf(), 'Carsaf-Ogretmen-Programi') }, '👁️ Çarşaf Öğretmen Önizle'),
+          btn('📄 Çarşaf Öğretmen Programı PDF', () => window.api.pdf.saveSingle(Rapor.carsafOgretmenPdf(), 'Carsaf-Ogretmen-Programi', true))),
+        el('div', { class: 'ipucu', style: { marginTop: '6px' } },
+          'Tüm şubelerin veya tüm öğretmenlerin Pazartesi–Cuma bütün derslerini tek büyük resmi panoda gösterir (idare odası ve öğretmenler odası çıktısı).'))));
 
     /* --- Nöbet, Adalet, Excel ve e-Okul --- */
     kap.appendChild(kart('🛡️ Nöbet, Adalet Raporu, Excel ve e-Okul',
       el('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
         btn('📄 Nöbet Çizelgesi PDF', () => window.api.pdf.saveSingle(Rapor.nobetPdf(), 'Nobet-Cizelgesi', true), 'ana'),
+        btn('🧭 Sınıf Rehberliği Listesi PDF', () => window.api.pdf.saveSingle(Rapor.sinifRehberlikListesiPdf(), 'Sinif-Rehberligi-Listesi', true)),
+        btn('🎭 Öğrenci Kulübü Listesi PDF', () => window.api.pdf.saveSingle(Rapor.ogrenciKulubuListesiPdf(), 'Ogrenci-Kulubu-Listesi', true)),
         btn('⚖️ Adalet ve Kalite Raporu PDF', () => window.api.pdf.saveSingle(Rapor.adaletPdf(), 'Adalet-ve-Kalite-Raporu', true)),
         btn('📄 Genel Program (gün bazlı tüm sınıflar)', () => window.api.pdf.saveSingle(Rapor.genelPdf(), 'Genel-Program', true)),
         el('button', {
@@ -187,30 +274,62 @@
     else if (r && !r.canceled) bildir(r.error || 'Kaydedilemedi', 'hata');
   }
 
-  function seciliOgretmen(sar) {
+  function seciliOgretmen(sar, pdfOnizle) {
     const s = Store.get();
     const sec = {};
-    const kutu = el('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '5px 16px' } },
-      s.ogretmenler.map(o => onayKutu(o.ad, false, v => { sec[o.id] = v; })));
-    modal('Öğretmen Seç', el('div', {},
-      el('div', { style: { marginBottom: '8px' } },
+    const cbMap = new Map();
+    const bransMap = new Map();
+    s.ogretmenler.forEach(o => {
+      const b = (o.brans || 'Diğer').trim();
+      if (!bransMap.has(b)) bransMap.set(b, []);
+      bransMap.get(b).push(o.id);
+    });
+    const kutu = el('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '5px 16px', maxHeight: '42vh', overflowY: 'auto', padding: '6px', border: '1px solid var(--line)', borderRadius: '6px' } },
+      s.ogretmenler.map(o => {
+        const lbl = onayKutu(o.ad + (o.brans ? ' (' + o.brans + ')' : ''), false, v => { sec[o.id] = v; });
+        cbMap.set(o.id, lbl.querySelector('input'));
+        return lbl;
+      }));
+    const bransBar = el('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '5px', marginBottom: '8px' } },
+      Array.from(bransMap.entries()).sort((a, b) => a[0].localeCompare(b[0], 'tr')).map(([b, ids]) =>
         el('button', {
-          class: 'btn kucuk', onclick: (e) => {
+          class: 'btn kucuk',
+          onclick: () => {
+            const hepsi = ids.every(id => sec[id]);
+            ids.forEach(id => {
+              const cb = cbMap.get(id);
+              if (cb) { cb.checked = !hepsi; sec[id] = !hepsi; }
+            });
+          },
+        }, b + ' (' + ids.length + ')')));
+    modal('Branş / Öğretmen Seçerek El Programı Al', el('div', {},
+      el('div', { style: { marginBottom: '6px', display: 'flex', gap: '8px', alignItems: 'center' } },
+        el('button', {
+          class: 'btn kucuk', onclick: () => {
             const cbs = kutu.querySelectorAll('input');
             const hepsi = Array.from(cbs).every(c => c.checked);
             cbs.forEach(c => { c.checked = !hepsi; c.dispatchEvent(new Event('change')); });
           }
-        }, 'Tümünü seç / kaldır')),
+        }, 'Tümünü seç / kaldır'),
+        el('span', { style: { fontSize: '12px', color: 'var(--muted)' } }, 'Branşa tıklayarak tüm zümreyi seçebilirsiniz:')),
+      bransBar,
       kutu), [
       { text: 'Vazgeç' },
+      pdfOnizle ? {
+        text: '👁️ Önizle', onclick: () => {
+          const idler = Object.keys(sec).filter(k => sec[k]);
+          if (!idler.length) return bildir('Öğretmen seçilmedi.', 'hata');
+          pdfOnizle('Seçili Öğretmenler (' + idler.length + ' kişi)', Rapor.topluOgretmenPdf(idler), 'Secili-Ogretmenler');
+        }
+      } : null,
       {
-        text: 'Tek PDF Olarak Al', sinif: 'ana', onclick: () => {
+        text: '📄 Tek PDF Olarak Al', sinif: 'ana', onclick: () => {
           const idler = Object.keys(sec).filter(k => sec[k]);
           if (!idler.length) return bildir('Öğretmen seçilmedi.', 'hata');
           sar(() => window.api.pdf.saveSingle(Rapor.topluOgretmenPdf(idler), 'Secili-Ogretmenler', true));
         }
       },
-    ], '700px');
+    ].filter(Boolean), '760px');
   }
 
   /* ============================ WHATSAPP ============================ */

@@ -26,6 +26,7 @@
         gunler: GUNLER_5.slice(),
         dersSuresi: 40,
         teneffus: 10, gecisDakika: 0,
+        ozelTeneffusler: {},       // ders no -> dk (örn. {'2': 15, '4': 45}; ikilide 'sabah:2', 'ogle:2')
         ilkDersSaati: '08:30',
         minGunlukSaat: 6,
         maxGunlukSaat: 10,
@@ -484,6 +485,12 @@
     for (const [v,alt,ust] of [[a.dersSuresi,20,60],[a.teneffus,0,30],[a.minGunlukSaat,1,12],[a.maxGunlukSaat,a.minGunlukSaat,12],[a.ikili.sabahDers,1,12],[a.ikili.ogleDers,1,12]]) {
       if (!Number.isInteger(v) || v<alt || v>ust) hata('zil çizelgesi');
     }
+    if (a.ozelTeneffusler != null) {
+      if (!nesne(a.ozelTeneffusler)) hata('özel teneffüsler');
+      for (const v of Object.values(a.ozelTeneffusler)) {
+        if (!Number.isInteger(v) || v < 0 || v > 180) hata('özel teneffüs süresi');
+      }
+    }
     if (!Number.isInteger(a.gecisDakika??0)||(a.gecisDakika??0)<0||(a.gecisDakika??0)>120) hata('geçiş süresi');
     if (![a.ilkDersSaati,a.ikili.sabahBaslangic,a.ikili.ogleBaslangic].every(t=>typeof t==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(t))) hata('ders başlangıcı');
     if (okul.yayin!=null) {
@@ -503,6 +510,7 @@
     const s = Object.assign({}, b, d || {});
     s.meta = Object.assign({}, b.meta, d && d.meta);
     s.ayarlar = Object.assign({}, b.ayarlar, d && d.ayarlar);
+    s.ayarlar.ozelTeneffusler = Object.assign({}, d && d.ayarlar && d.ayarlar.ozelTeneffusler);
     s.ayarlar.ikili = Object.assign({}, b.ayarlar.ikili, d && d.ayarlar && d.ayarlar.ikili);
     s.ayarlar.cumaNamazi = Object.assign({}, b.ayarlar.cumaNamazi, d && d.ayarlar && d.ayarlar.cumaNamazi);
     s.nobet = Object.assign({}, b.nobet, d && d.nobet);
@@ -526,7 +534,7 @@
       o.gorev = o.rol === 'idareci' ? (o.gorev || 'İdareci') : '';
       o.kisitlar = Object.assign({ kapaliGunler: [], kapaliSaatler: [], tercih: 'yok',
         bosGunIstegi: null, bosGunKesin: true, maxGunlukSaat: null,
-        yasalKoruma: false, yasalGerekce: '' }, o.kisitlar || {});
+        yasalKoruma: false, yasalGerekce: '', sutIzni: null }, o.kisitlar || {});
       o.nobetMuafiyet = Object.assign({ neden: '', bitisTarihi: '' }, o.nobetMuafiyet || {});
       if (typeof o.koordinatorlukSaat !== 'number') o.koordinatorlukSaat = Number(o.koordinatorlukSaat) || 0;
       if (typeof o.oncelik !== 'number') o.oncelik = 3;
@@ -879,12 +887,26 @@
       .reduce((t, a) => t + (Number(a.haftalikSaat) || 0), 0);
   }
 
+  /** Belirli bir dersin hemen sonrasındaki teneffüs / öğle arası süresi (dk) */
+  function teneffusDakika(a, grup, dersNo) {
+    const map = a.ozelTeneffusler || {};
+    const ozel = a.ogretimSekli === 'ikili'
+      ? (map[grup + ':' + dersNo] ?? map[String(dersNo)])
+      : map[String(dersNo)];
+    if (ozel != null && ozel !== '' && Number.isFinite(Number(ozel))) return Number(ozel);
+    if (a.ogretimSekli !== 'ikili' && a.ogleArasiSonrasi && dersNo === a.ogleArasiSonrasi) {
+      return Number(a.ogleArasiDakika ?? a.teneffus ?? 10);
+    }
+    return Number(a.teneffus ?? 10);
+  }
+
   /** Ders saatlerinin başlangıç-bitiş zamanları */
   function saatCetveli(grup, st = state) {
     const a = st.ayarlar;
     let bas, adet;
+    const g = a.ogretimSekli === 'ikili' ? (grup === 'ogle' ? 'ogle' : 'sabah') : 'normal';
     if (a.ogretimSekli === 'ikili') {
-      if (grup === 'ogle') { bas = a.ikili.ogleBaslangic; adet = a.ikili.ogleDers; }
+      if (g === 'ogle') { bas = a.ikili.ogleBaslangic; adet = a.ikili.ogleDers; }
       else { bas = a.ikili.sabahBaslangic; adet = a.ikili.sabahDers; }
     } else {
       bas = a.ilkDersSaati;
@@ -892,20 +914,108 @@
     }
     const [hh, mm] = String(bas || '08:30').split(':').map(Number);
     let t = (Number.isFinite(hh) ? hh : 8) * 60 + (mm || 0);
+    const map = a.ozelTeneffusler || {};
     const out = [];
     for (let i = 0; i < adet; i++) {
+      const no = i + 1;
       const bit = t + a.dersSuresi;
-      out.push({ no: i + 1, bas: dk2s(t), bit: dk2s(bit) });
-      t = bit + a.teneffus;
-      if (a.ogretimSekli !== 'ikili' && a.ogleArasiSonrasi && (i + 1) === a.ogleArasiSonrasi) {
-        t += Math.max(0, (a.ogleArasiDakika || 0) - a.teneffus);
-      }
+      const sonraTeneffus = (i + 1 < adet) ? teneffusDakika(a, g, no) : 0;
+      const ozelKey = a.ogretimSekli === 'ikili' ? (g + ':' + no) : String(no);
+      const ozelMi = map[ozelKey] != null;
+      out.push({ no, bas: dk2s(t), bit: dk2s(bit), sonraTeneffus, ozelMi, grup: g });
+      t = bit + sonraTeneffus;
     }
     return out;
   }
   function dk2s(m) {
     const h = Math.floor(m / 60) % 24, k = m % 60;
     return String(h).padStart(2, '0') + ':' + String(k).padStart(2, '0');
+  }
+  function s2dk(str) {
+    const [h, m] = String(str || '08:30').split(':').map(Number);
+    return (Number.isFinite(h) ? h : 8) * 60 + (Number.isFinite(m) ? m : 0);
+  }
+
+  /**
+   * 657 DMK Md. 104/D gerçek dakika bazlı süt izni hesaplayıcı:
+   *   - ilk6ay   : 180 dk (3 saat)
+   *   - ikinci6ay:  90 dk (1,5 saat)
+   *   - ozel     : sureDk / basSaat-bitSaat
+   * Kullanım: 'sabah' | 'son' | 'bolunmus' | 'ozelSaat'
+   * Okulun gerçek zil cetveline (özel teneffüsler dahil) göre çakışan ders saatlerini hesaplar.
+   */
+  function sutIzniSaatleri(sutIzni, grup, st = state) {
+    const cetvel = saatCetveli(grup || 'sabah', st);
+    const G = (st.ayarlar.gunler || []).length || 5;
+    if (!sutIzni || !sutIzni.aktif || !cetvel.length) {
+      return { araliklar: [], araliklarMetin: '', toplamDk: 0, kapaliIndexler: [], kapaliDersEtiket: '', kapaliSaatler: [], gerekce: '' };
+    }
+    const donem = sutIzni.donem || 'ilk6ay';
+    const varsSure = donem === 'ikinci6ay' ? 90 : (donem === 'ilk6ay' ? 180 : (Number(sutIzni.sureDk) || 180));
+    const sureDk = donem === 'ozel' ? Math.max(15, Math.min(360, Number(sutIzni.sureDk) || 180)) : varsSure;
+    const ilkBas = s2dk(cetvel[0].bas);
+    const sonBit = s2dk(cetvel[cetvel.length - 1].bit);
+    const kullanim = sutIzni.kullanim || 'sabah';
+    const araliklar = [];
+
+    if (kullanim === 'son') {
+      const bas = Math.max(ilkBas, sonBit - sureDk);
+      araliklar.push([bas, sonBit]);
+    } else if (kullanim === 'bolunmus') {
+      const sb = Math.max(0, Math.min(sureDk, Number(sutIzni.sabahDk) || Math.round(sureDk / 2)));
+      const sn = Math.max(0, Math.min(sureDk, sutIzni.sonDk != null ? Number(sutIzni.sonDk) : (sureDk - sb)));
+      if (sb > 0) araliklar.push([ilkBas, Math.min(sonBit, ilkBas + sb)]);
+      if (sn > 0) araliklar.push([Math.max(ilkBas, sonBit - sn), sonBit]);
+    } else if (kullanim === 'ozelSaat') {
+      const b1 = s2dk(sutIzni.basSaat || cetvel[0].bas);
+      const b2 = s2dk(sutIzni.bitSaat || dk2s(b1 + sureDk));
+      if (b2 > b1) araliklar.push([b1, b2]);
+      else araliklar.push([b1, b1 + sureDk]);
+    } else {
+      // 'sabah' — gün başından itibaren sureDk gerçek dakika
+      araliklar.push([ilkBas, Math.min(sonBit, ilkBas + sureDk)]);
+    }
+
+    const kapaliIndexler = [];
+    cetvel.forEach((c, idx) => {
+      const dBas = s2dk(c.bas), dBit = s2dk(c.bit);
+      if (araliklar.some(([aBas, aBit]) => dBas < aBit && aBas < dBit)) kapaliIndexler.push(idx);
+    });
+    const gunler = Array.isArray(sutIzni.gunler) && sutIzni.gunler.length
+      ? sutIzni.gunler.filter(d => Number.isInteger(d) && d >= 0 && d < G)
+      : Array.from({ length: G }, (_, d) => d);
+    const kapaliSaatler = [];
+    gunler.forEach(d => kapaliIndexler.forEach(h => kapaliSaatler.push([d, h])));
+    const toplamDk = araliklar.reduce((t, [a, b]) => t + Math.max(0, b - a), 0);
+    const araliklarMetin = araliklar.map(([a, b]) => dk2s(a) + '–' + dk2s(b)).join(' + ');
+    const kapaliDersEtiket = kapaliIndexler.length
+      ? kapaliIndexler.map(i => (i + 1)).join(', ') + '. dersler'
+      : 'ders saatiyle çakışmıyor';
+    const donemEtiket = donem === 'ilk6ay' ? 'İlk 6 ay' : (donem === 'ikinci6ay' ? '2. 6 ay' : 'Özel');
+    const gerekce = 'Süt izni (' + donemEtiket + ' · ' + toplamDk + ' dk: ' + araliklarMetin + ')';
+    return { araliklar, araliklarMetin, toplamDk, kapaliIndexler, kapaliDersEtiket, kapaliSaatler, gerekce };
+  }
+
+  /** Zil/teneffüs değiştiğinde aktif süt izni olan öğretmenlerin kapalı saatlerini yeni saatlere uyarlar */
+  function sutIzniSenkronize(st = state) {
+    let guncellenen = 0;
+    (st.ogretmenler || []).forEach(o => {
+      const si = o.kisitlar && o.kisitlar.sutIzni;
+      if (!si || !si.aktif) return;
+      const eskiSet = new Set((si.sonUygulanan || []).map(([d, h]) => d + ':' + h));
+      const elleKalan = (o.kisitlar.kapaliSaatler || []).filter(([d, h]) => !eskiSet.has(d + ':' + h));
+      const hesap = sutIzniSaatleri(si, 'sabah', st);
+      const birlesik = elleKalan.slice();
+      hesap.kapaliSaatler.forEach(([d, h]) => {
+        if (!birlesik.some(x => x[0] === d && x[1] === h)) birlesik.push([d, h]);
+      });
+      o.kisitlar.kapaliSaatler = birlesik;
+      o.kisitlar.yasalKoruma = true;
+      o.kisitlar.yasalGerekce = hesap.gerekce;
+      si.sonUygulanan = hesap.kapaliSaatler;
+      guncellenen++;
+    });
+    return guncellenen;
   }
 
   /* ---------------- CSV ---------------- */
@@ -956,7 +1066,7 @@
     kayitAbone, kayitDurum, bekleyenKaydet, flush: bekleyenKaydet, projeOku, otoYukle, kaydetFarkli, ac, yedekle,
     ders, sinif, ogretmen, derslik, cizelge, dersAdi, dersKisa, ogretmenAdi, sinifAdi,
     cizelgeToplam, cizelgeUygula, rehberlikDersiMi, rehberOgretmenEsitle, ogretmenleriOtomatikAta, ogretmenKapasitesi,
-    ogretmenYuku, sinifYuku, saatCetveli, ogretmenSaatleri, puantaj, vekaletGunu,
+    ogretmenYuku, sinifYuku, teneffusDakika, saatCetveli, sutIzniSaatleri, sutIzniSenkronize, ogretmenSaatleri, puantaj, vekaletGunu,
     csvParse, csvUret,
     get dirty() { return dirty; },
     set dirty(v) { dirty = v; },

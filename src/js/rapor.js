@@ -11,67 +11,138 @@
     return String(d.getDate()).padStart(2, '0') + '.' + String(d.getMonth() + 1).padStart(2, '0') + '.' + d.getFullYear();
   }
 
+  function ciktiAyar(s) {
+    const ck = (s && s.cikti) || {};
+    const m = (s && s.meta) || {};
+    return {
+      resmiBaslik: ck.resmiBaslik !== false,
+      ustKurum: m.ustKurum != null ? String(m.ustKurum).trim() : 'T.C.',
+      ilIlce: String(m.ilIlce || '').trim(),
+      ogretmenYon: ck.ogretmenYon === 'yatay' ? 'yatay' : 'dikey',
+      sayfaBasi: ck.sayfaBasi !== false,
+      hucreSaat: ck.hucreSaat !== false,
+      dersListesi: !!ck.dersListesi,
+      tebligGoster: ck.tebligGoster !== false,
+      yaziBoyutu: ck.yaziBoyutu || 'oto',
+      sayi: String(ck.sayi || '').trim(),
+      tarih: String(ck.tarih || '').trim() || bugun(),
+      tebligMetni: String(ck.tebligMetni || '').trim(),
+      nobetYazi: String(ck.nobetYazi || '').trim(),
+      carsafKagit: ck.carsafKagit === 'A4' ? 'A4' : 'A3',
+    };
+  }
+
+  function okulMudurluguAd(ad) {
+    const t = String(ad || '').trim();
+    if (!t) return '';
+    if (/müdürlüğü$/i.test(t)) return t.toLocaleUpperCase('tr');
+    return (t + ' MÜDÜRLÜĞÜ').toLocaleUpperCase('tr');
+  }
+
+  function kisaOgrAd(ad) {
+    const p = String(ad || '').trim().split(/\s+/).filter(Boolean);
+    if (p.length <= 1) return p[0] || '';
+    return p[0][0] + '.' + p[p.length - 1];
+  }
+
   const STIL = `
-  @page { size: A4 landscape; margin: 10mm; }
+  @page { size: A4 landscape; margin: 9mm; }
   * { box-sizing: border-box; }
-  body { font-family: "Segoe UI", Arial, sans-serif; margin: 0; color: #111; font-size: 11pt; }
+  body { font-family: "Segoe UI", Arial, sans-serif; margin: 0; color: #111; font-size: 10.5pt; }
   .sayfa { page-break-after: always; padding: 0; }
   .sayfa:last-child { page-break-after: auto; }
+  .el-program { page-break-inside: avoid; padding: 4px 0 10px; margin-bottom: 10px; border-bottom: 1.5px dashed #64748b; }
+  .el-program:last-child { border-bottom: none; margin-bottom: 0; }
+  .el-program .ust { margin-bottom: 4px; }
+  .el-program table.p td { height: 34px; }
+  .el-program .onayBlok { margin-top: 8px; }
+  .el-program .onayBlok .kisi { margin-top: 16px; }
   .ust { text-align: center; margin-bottom: 7px; }
-  .ust .okul { font-size: 13pt; font-weight: 700; letter-spacing: .3px; }
-  .ust .yil { font-size: 10.5pt; color: #333; }
-  .ust .baslik { font-size: 14pt; font-weight: 700; margin-top: 4px; }
-  .ust .alt { font-size: 9.5pt; color: #555; margin-top: 2px; }
+  .ust .tc { font-family: "Times New Roman", Georgia, serif; font-size: 10.5pt; font-weight: 700; letter-spacing: .4px; line-height: 1.25; }
+  .ust .okul { font-family: "Times New Roman", Georgia, serif; font-size: 12pt; font-weight: 700; letter-spacing: .3px; line-height: 1.25; }
+  .ust .yil { font-size: 9.5pt; color: #333; margin-top: 2px; }
+  .ust .baslik-cerceve { display: inline-block; margin-top: 4px; padding: 2px 18px; border-top: 1.5px solid #111; border-bottom: 1.5px solid #111; font-size: 11.5pt; font-weight: 700; letter-spacing: .3px; }
+  .ust .baslik { font-size: 13pt; font-weight: 700; margin-top: 4px; }
+  .ust .alt { font-size: 9pt; color: #444; margin-top: 3px; }
+  table.meta-tbl { width: 100%; border-collapse: collapse; margin-bottom: 7px; font-size: 9pt; }
+  table.meta-tbl td { border: 1px solid #64748b; padding: 3px 7px; text-align: left; }
+  table.meta-tbl td.lbl { background: #eef2f6; font-weight: 700; color: #0f172a; width: 14%; white-space: nowrap; }
   table.p { width: 100%; border-collapse: collapse; table-layout: fixed; }
-  table.p th, table.p td { border: 1px solid #333; padding: 2px 3px; text-align: center; vertical-align: middle; }
-  table.p th { background: #e8edf5; font-size: 10pt; font-weight: 700; padding: 4px 3px; }
-  table.p td { height: 52px; }
-  table.p.r5 td { height: 82px; } table.p.r6 td { height: 70px; }
-  table.p.r7 td { height: 62px; } table.p.r8 td { height: 55px; }
-  table.p.r9 td { height: 49px; } table.p.r10 td { height: 44px; }
-  table.p.r11 td { height: 40px; } table.p.r12 td { height: 37px; }
-  table.p td.saat { background: #f2f5fa; width: 58px; font-size: 8.5pt; font-weight: 700; }
-  table.p td .ders { font-weight: 700; font-size: 10.5pt; line-height: 1.15; }
-  table.p td .kisi { font-size: 8.5pt; color: #333; line-height: 1.15; margin-top: 1px; }
-  table.p td .yer { font-size: 7.5pt; color: #555; }
-  table.p td.bosluk { background: repeating-linear-gradient(45deg,#fafafa,#fafafa 5px,#eee 5px,#eee 10px); }
-  table.p td.nobet { background: #ffedd5; font-weight: 700; color: #9a3412; }
-  table.p tr.ogle td { border-bottom: 3px double #333; }
-  .imza { margin-top: 14px; text-align: center; }
-  .imza .ad { font-size: 13pt; font-weight: 700; letter-spacing: .3px; }
-  .imza .not { font-size: 9pt; color: #444; margin-top: 2px; }
-  .liste { margin-top: 9px; font-size: 9pt; }
+  table.p th, table.p td { border: 1px solid #1e293b; padding: 2px 3px; text-align: center; vertical-align: middle; }
+  table.p th { background: #eef2f6; font-size: 9.5pt; font-weight: 700; padding: 4px 3px; color: #0f172a; }
+  table.p td { height: 48px; }
+  table.p.r5 td { height: 74px; } table.p.r6 td { height: 64px; }
+  table.p.r7 td { height: 55px; } table.p.r8 td { height: 48px; }
+  table.p.r9 td { height: 43px; } table.p.r10 td { height: 38px; }
+  table.p.r11 td { height: 35px; } table.p.r12 td { height: 32px; }
+  table.p.yatay td { height: 50px; }
+  table.p.yatay.kompakt td { height: 34px; }
+  table.p td.saat { background: #f8fafc; width: 66px; font-size: 8.5pt; font-weight: 700; color: #1e293b; }
+  table.p td.gun-sol { background: #f8fafc; width: 82px; font-size: 9.5pt; font-weight: 700; color: #0f172a; text-align: left; padding-left: 7px; }
+  table.p td .ders { font-weight: 700; font-size: 10pt; line-height: 1.15; color: #0f172a; }
+  table.p td .kisi { font-size: 8.5pt; color: #334155; line-height: 1.15; margin-top: 1px; }
+  table.p td .yer { font-size: 7.5pt; color: #475569; margin-top: 1px; }
+  table.p td .hs { font-size: 7pt; color: #64748b; margin-top: 2px; }
+  table.p td.bosluk { background: #fafafa; color: #94a3b8; }
+  table.p td.kapali { background: repeating-linear-gradient(45deg,#f8fafc,#f8fafc 4px,#e2e8f0 4px,#e2e8f0 8px); font-size: 8pt; font-style: italic; color: #475569; }
+  table.p td.nobet { background: repeating-linear-gradient(45deg,#f8fafc,#f8fafc 4px,#e9eef5 4px,#e9eef5 8px); font-weight: 700; color: #0f172a; letter-spacing: .3px; }
+  table.p tr.ogle td { border-bottom: 3px double #0f172a; }
+  .teblig-not { margin-top: 7px; padding: 4px 8px; border: 1px solid #94a3b8; background: #f8fafc; font-size: 8.5pt; color: #1e293b; }
+  .imza { margin-top: 10px; text-align: center; }
+  .imza .ad { font-size: 11.5pt; font-weight: 700; letter-spacing: .3px; }
+  .imza .not { font-size: 8.5pt; color: #444; margin-top: 2px; }
+  .liste { margin-top: 8px; font-size: 8.5pt; }
   .liste table { width: 100%; border-collapse: collapse; }
-  .liste th, .liste td { border: 1px solid #999; padding: 2px 5px; text-align: left; }
-  .liste th { background: #f0f3f8; font-size: 8.5pt; }
+  .liste th, .liste td { border: 1px solid #64748b; padding: 2px 5px; text-align: left; }
+  .liste th { background: #eef2f6; font-size: 8pt; font-weight: 700; }
   .liste .col2 { column-count: 2; column-gap: 14px; }
-  .nb { font-size: 9.5pt; margin-top: 6px; text-align: center; }
-  .nb b { background: #ffedd5; padding: 2px 8px; border-radius: 3px; }
-  table.nobetT { width: 100%; border-collapse: collapse; font-size: 10pt; }
-  table.nobetT th, table.nobetT td { border: 1px solid #333; padding: 5px 7px; text-align: left; vertical-align: top; }
-  table.nobetT th { background: #e8edf5; font-weight: 700; text-align: center; }
-  table.nobetT td.gun { background: #f2f5fa; font-weight: 700; text-align: center; width: 90px; }
-  .kucukNot { font-size: 8pt; color: #666; text-align: right; margin-top: 5px; }
-  .onayBlok { margin-top: 16px; width: 100%; display: table; }
-  .onayBlok .hucre { display: table-cell; text-align: center; font-size: 10pt; }
+  .nb { font-size: 9pt; margin-top: 5px; text-align: center; }
+  .nb b { background: #eef2f6; border: 1px solid #94a3b8; padding: 2px 8px; border-radius: 3px; }
+  table.nobetT { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
+  table.nobetT th, table.nobetT td { border: 1px solid #1e293b; padding: 5px 7px; text-align: left; vertical-align: top; }
+  table.nobetT th { background: #eef2f6; font-weight: 700; text-align: center; }
+  table.nobetT td.gun { background: #f8fafc; font-weight: 700; text-align: center; width: 90px; }
+  .kucukNot { font-size: 8pt; color: #555; text-align: right; margin-top: 4px; }
+  .onayBlok { margin-top: 14px; width: 100%; display: table; }
+  .onayBlok .hucre { display: table-cell; text-align: center; font-size: 9.5pt; vertical-align: top; }
   .onayBlok .unvan { font-weight: 600; }
-  .onayBlok .kisi { margin-top: 26px; font-weight: 700; border-top: 1px solid #333;
+  .onayBlok .altnot { font-size: 8pt; color: #475569; margin-top: 1px; }
+  .onayBlok .kisi { margin-top: 24px; font-weight: 700; border-top: 1px solid #1e293b;
     display: inline-block; padding-top: 3px; min-width: 150px; }
   table.dz { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
-  table.dz th, table.dz td { border: 1px solid #333; padding: 4px 6px; text-align: left; }
-  table.dz th { background: #e8edf5; font-weight: 700; text-align: center; font-size: 9pt; }
+  table.dz th, table.dz td { border: 1px solid #1e293b; padding: 4px 6px; text-align: left; }
+  table.dz th { background: #eef2f6; font-weight: 700; text-align: center; font-size: 9pt; }
   table.dz td.orta, table.dz th.orta { text-align: center; }
-  table.dz tr.toplam td { background: #f2f5fa; font-weight: 700; }
+  table.dz tr.toplam td { background: #eef2f6; font-weight: 700; }
   table.dz tr:nth-child(even) td { background: #fbfcfe; }
-  table.dz tr.toplam td { background: #eef2f8; }
+  table.carsaf { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 6.5pt; }
+  table.carsaf th, table.carsaf td { border: 1px solid #475569; padding: 1px 1px; text-align: center; vertical-align: middle; overflow: hidden; line-height: 1.08; }
+  table.carsaf th { background: #eef2f6; font-weight: 700; color: #0f172a; }
+  table.carsaf td.ad-col { background: #f8fafc; font-weight: 700; text-align: left; padding: 1px 4px; width: 54px; white-space: nowrap; font-size: 7pt; }
+  table.carsaf .gun-bas { border-left: 2px solid #0f172a !important; }
+  table.carsaf .cd { font-weight: 700; color: #0f172a; }
+  table.carsaf .co { color: #334155; font-size: 5.8pt; }
+  table.carsaf td.c-nb { background: #eef2f6; font-weight: 700; color: #0f172a; }
   `;
 
-  function sayfaSar(icerik) {
-    return '<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><style>' + STIL + '</style></head><body>' +
+  function sayfaSar(icerik, ekstraCss) {
+    return '<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><style>' + STIL + (ekstraCss || '') + '</style></head><body>' +
       icerik + '</body></html>';
   }
 
   function ustBilgi(s, baslik, alt) {
+    const ay = ciktiAyar(s);
+    if (ay.resmiBaslik) {
+      const okulSatir = okulMudurluguAd(s.meta.okulAdi);
+      const yilDonem = [s.meta.egitimYili ? s.meta.egitimYili + ' EĞİTİM ÖĞRETİM YILI' : '', s.meta.donem ? s.meta.donem.toLocaleUpperCase('tr') : ''].filter(Boolean).join(' · ');
+      return '<div class="ust">' +
+        (ay.ustKurum ? '<div class="tc">' + esc(ay.ustKurum) + '</div>' : '') +
+        (ay.ilIlce ? '<div class="tc">' + esc(ay.ilIlce.toLocaleUpperCase('tr')) + '</div>' : '') +
+        (okulSatir ? '<div class="okul">' + esc(okulSatir) + '</div>' : '') +
+        '<div class="baslik-cerceve">' + esc((yilDonem ? yilDonem + ' · ' : '') + baslik) + '</div>' +
+        (alt ? '<div class="alt">' + alt + '</div>' : '') +
+        '</div>';
+    }
     return '<div class="ust">' +
       (s.meta.okulAdi ? '<div class="okul">' + esc(s.meta.okulAdi) + '</div>' : '') +
       '<div class="yil">' + esc(s.meta.egitimYili) + ' Eğitim-Öğretim Yılı · ' + esc(s.meta.donem) + (s.yayin?.no ? ' · Sürüm '+esc(s.yayin.no) : '') + '</div>' +
@@ -80,35 +151,88 @@
       '</div>';
   }
 
-  /** İmza / onay bloğu — Okul Ayarları'ndan girilen unvan ve isimlerle */
-  function onayBloku(s) {
+  /** Müdür Yardımcısı ve Okul Müdürü imza kayıtlarını her zaman eksiksiz hazırlar */
+  function idareImzalari(s) {
+    const ck = (s && s.cikti) || {};
+    const mevcut = Array.isArray(ck.imzalar) ? ck.imzalar.filter(x => x && (x.unvan || x.ad)) : [];
+    const mudurYardBul = () => {
+      if (ck.mudurYardimcisi && ck.mudurYardimcisi.trim()) return ck.mudurYardimcisi.trim();
+      const im = mevcut.find(x => /yard/i.test(x.unvan || ''));
+      if (im && im.ad && im.ad.trim()) return im.ad.trim();
+      const idr = (s.ogretmenler || []).find(o => o.rol === 'idareci' && /yard/i.test(o.gorev || ''));
+      return idr ? idr.ad : '';
+    };
+    const mudurBul = () => {
+      if (ck.okulMuduru && ck.okulMuduru.trim()) return ck.okulMuduru.trim();
+      const im = mevcut.find(x => /müdür/i.test(x.unvan || '') && !/yard/i.test(x.unvan || ''));
+      if (im && im.ad && im.ad.trim()) return im.ad.trim();
+      const idr = (s.ogretmenler || []).find(o => o.rol === 'idareci' && /müdür/i.test(o.gorev || '') && !/yard/i.test(o.gorev || ''));
+      return idr ? idr.ad : '';
+    };
+    if (mevcut.length >= 2) {
+      return mevcut.map(x => {
+        if (/yard/i.test(x.unvan || '') && !x.ad && mudurYardBul()) return { unvan: x.unvan, ad: mudurYardBul() };
+        if (/müdür/i.test(x.unvan || '') && !/yard/i.test(x.unvan || '') && !x.ad && mudurBul()) return { unvan: x.unvan, ad: mudurBul() };
+        return x;
+      });
+    }
+    return [
+      { unvan: 'Müdür Yardımcısı', ad: mudurYardBul() },
+      { unvan: 'Okul Müdürü', ad: mudurBul() },
+    ];
+  }
+
+  /** İmza / onay bloğu — Okul Ayarları ve İdareci/Müdür bilgileriyle (+ isteğe bağlı sol sütun: Tebellüğ / Sınıf Rehberi) */
+  function onayBloku(s, solEk) {
     const ck = s.cikti || {};
-    if (ck.imzaGoster === false) return '';
-    const liste = (ck.imzalar || []).filter(x => x && (x.unvan || x.ad));
+    if (ck.imzaGoster === false && !solEk) return '';
+    const ay = ciktiAyar(s);
+    const liste = [];
+    if (solEk) liste.push(solEk);
+    if (ck.imzaGoster !== false) {
+      idareImzalari(s).forEach(x => {
+        const unv = (x.unvan || '').trim();
+        const mudurMu = /müdür/i.test(unv) && !/yard/i.test(unv);
+        const yardMu = /yard/i.test(unv);
+        liste.push({
+          unvan: mudurMu ? ('Uygundur · ' + ay.tarih) : (yardMu ? 'Düzenleyen' : unv),
+          alt: mudurMu ? (unv || 'Okul Müdürü') : (yardMu ? unv : ''),
+          ad: (x.ad || '').trim() || (mudurMu ? 'Okul Müdürü' : (yardMu ? 'Müdür Yardımcısı' : '')),
+        });
+      });
+    }
     if (!liste.length) return '';
     return '<div class="onayBlok">' + liste.map(x =>
       '<div class="hucre"><div class="unvan">' + esc(x.unvan || '') + '</div>' +
+      (x.alt ? '<div class="altnot">' + esc(x.alt) + '</div>' : '') +
       '<div class="kisi">' + esc(x.ad || '') + '</div></div>').join('') + '</div>';
   }
 
-  /* ---------------- Öğretmen programı ---------------- */
+  /* ---------------- Öğretmen programı (Resmi MEB · Yatay / Dikey · Tebliğ) ---------------- */
   function ayniBlok(a, b) {
     return !!(a && b && a.sinifId === b.sinifId && a.dersId === b.dersId && (a.derslikId || null) === (b.derslikId || null));
   }
 
-  function ogretmenSayfa(s, ogretmenId) {
+  function ogretmenSayfa(s, ogretmenId, opt) {
     const o = (s.ogretmenler || []).find(x => x.id === ogretmenId) || Store.ogretmen(ogretmenId);
     if (!o) return '';
+    const ay = Object.assign(ciktiAyar(s), opt || {});
     const G = s.ayarlar.gunler;
-    const cetvel=Store.ogretmenSaatleri(s,ogretmenId), H=cetvel.length;
-    const tab=G.map((_,g)=>cetvel.map(z=>z.gunler[g]));
+    const cetvel = Store.ogretmenSaatleri(s, ogretmenId);
+    const minH = s.ayarlar.ogretimSekli === 'ikili' ? cetvel.length : Math.max(cetvel.length, s.ayarlar.maxGunlukSaat || 8);
+    const tamCetvel = cetvel.length >= minH ? cetvel : Store.saatCetveli('sabah', s).slice(0, minH).map((z, saat) => ({
+      ...z, saat, grup: 'sabah', gunler: G.map((_, g) => (cetvel[saat] && cetvel[saat].gunler[g]) || null),
+    }));
+    const H = tamCetvel.length;
+    const tab = G.map((_, g) => tamCetvel.map(z => z.gunler[g]));
     const nobet = (s.nobet.atama || {})[ogretmenId];
     const nobetYaz = s.nobet.programaYaz !== false;
     const yerAdi = nobet && nobet.yerId ? ((s.nobet.yerler || []).find(y => y.id === nobet.yerId) || {}).ad : null;
+    const rehSinif = (s.siniflar || []).find(c => c.rehberOgretmenId === ogretmenId);
 
-    // Blok birleştirme (rowspan) ve özet istatistikler
+    // İstatistikler ve ders listesi
     const span = G.map(() => new Int8Array(H));
-    const sinifSet = new Set(), dersSet = new Set();
+    const sinifSet = new Set(), dersSet = new Set(), dersOzetMap = new Map();
     let blokSay = 0, toplam = 0;
     for (let d = 0; d < G.length; d++) {
       let i = 0;
@@ -116,91 +240,183 @@
         const v = tab[d][i];
         if (!v) { span[d][i] = 1; i++; continue; }
         let len = 1;
-        while (i + len < H && ayniBlok(v, tab[d][i + len]) && (cetvel[i + len]?.grup === cetvel[i]?.grup)) len++;
+        while (i + len < H && ayniBlok(v, tab[d][i + len]) && (tamCetvel[i + len]?.grup === tamCetvel[i]?.grup)) len++;
         span[d][i] = len;
         for (let k = 1; k < len; k++) span[d][i + k] = 0;
         sinifSet.add(v.sinifId); dersSet.add(v.dersId);
+        const key = v.sinifId + '|' + v.dersId;
+        dersOzetMap.set(key, (dersOzetMap.get(key) || 0) + len);
         blokSay++; toplam += len;
         i += len;
       }
     }
 
-    let h = '<div class="sayfa">';
-    h += ustBilgi(s, 'HAFTALIK DERS PROGRAMI',
-      (o.brans ? esc(o.brans) + ' &nbsp;·&nbsp; ' : '') +
-      toplam + ' Saat &nbsp;·&nbsp; ' + sinifSet.size + ' Sınıf &nbsp;·&nbsp; ' +
-      dersSet.size + ' Ders &nbsp;·&nbsp; ' + blokSay + ' Blok &nbsp;·&nbsp; ' + bugun());
+    const maas = o.maasKarsiligi || (o.rol === 'idareci' ? 6 : 15);
+    const ekDers = Math.max(0, toplam - maas);
+    const fontStil = ay.yaziBoyutu && ay.yaziBoyutu !== 'oto' ? ' style="font-size:' + esc(ay.yaziBoyutu) + 'pt"' : '';
+    const kompakt = !ay.sayfaBasi;
+    const nbMetin = ay.nobetYazi || 'NÖBET';
 
-    if (nobetYaz && nobet) {
-      h += '<div class="nb"><b>NÖBET: ' + esc(G[nobet.gun]) + (yerAdi ? ' — ' + esc(yerAdi) : '') + '</b></div>';
-    }
+    let h = '<div class="' + (kompakt ? 'el-program' : 'sayfa') + '"' + fontStil + '>';
+    h += ustBilgi(s, 'ÖĞRETMEN HAFTALIK DERS PROGRAMI', '');
 
-    h += '<table class="p r' + Math.min(12, Math.max(5, H)) + '"><tr><th class="saat">Saat</th>' +
-      G.map(g => '<th>' + esc(g) + '</th>').join('') + '</tr>';
+    h += '<table class="meta-tbl">' +
+      '<tr>' +
+        '<td class="lbl">Adı Soyadı</td><td><b>' + esc(o.ad) + '</b></td>' +
+        '<td class="lbl">Branşı</td><td>' + esc(o.brans || '—') + '</td>' +
+        '<td class="lbl">Haftalık Ders</td><td><b>' + toplam + ' Saat</b> (Maaş: ' + maas + ' · Ek Ders: ' + ekDers + ')</td>' +
+      '</tr>' +
+      '<tr>' +
+        '<td class="lbl">Sınıf Rehberliği</td><td><b>' + esc(rehSinif ? rehSinif.ad : 'Yok') + '</b></td>' +
+        '<td class="lbl">Nöbet Görevi</td><td>' + (nobetYaz && nobet ? '<b>' + esc(G[nobet.gun]) + '</b>' + (yerAdi ? ' — ' + esc(yerAdi) : '') : (o.nobetTutmaz ? 'Muaf' : '—')) + '</td>' +
+        '<td class="lbl">' + (ay.sayi ? 'Sayı / Tarih' : 'Tarih') + '</td><td>' + (ay.sayi ? esc(ay.sayi) + ' · ' : '') + esc(ay.tarih) + (s.yayin?.no ? ' · Sürüm ' + esc(s.yayin.no) : '') + '</td>' +
+      '</tr></table>';
 
-    for (let i = 0; i < H; i++) {
-      const c = cetvel[i] || { bas: '', bit: '' };
-      const ikili=s.ayarlar.ogretimSekli==='ikili';
-      const grup=ikili ? (c.grup==='ogle'?'Öğle ':'Sabah ') : '';
-      const ogle = !ikili && s.ayarlar.ogleArasiSonrasi === i + 1;
-      h += '<tr' + (ogle ? ' class="ogle"' : '') + '><td class="saat">' + grup + (c.saat+1) + '.<br>' + c.bas + '<br>' + c.bit + '</td>';
-      for (let d = 0; d < G.length; d++) {
-        if (span[d][i] === 0) continue;
-        const v = tab[d][i];
-        if (v) {
-          const ders = Store.ders(v.dersId);
-          const rs = span[d][i] > 1 ? ' rowspan="' + span[d][i] + '"' : '';
-          h += '<td' + rs + '><div class="ders">' + esc(Store.sinifAdi(v.sinifId)) + '</div>' +
-            '<div class="kisi">' + esc(ders ? ders.ad : '') + '</div>' +
-            (v.derslikId ? '<div class="yer">' + esc((Store.derslik(v.derslikId) || {}).ad || '') + '</div>' : '') + '</td>';
-        } else if ((o.kisitlar?.kapaliSaatler || []).some(([gd, gh]) => gd === d && gh === c.saat)) {
-          h += '<td class="bosluk"><div class="yer">Kapalı / İzinli</div></td>';
-        } else if (nobetYaz && nobet && nobet.gun === d) {
-          h += '<td class="nobet">NÖBET' + (yerAdi ? '<div class="yer">' + esc(yerAdi) + '</div>' : '') + '</td>';
-        } else h += '<td class="bosluk"></td>';
+    if (ay.ogretmenYon === 'yatay') {
+      // KLASİK MEB YATAY EL PROGRAMI: Günler Solda, Dersler Soldan Sağa
+      h += '<table class="p yatay' + (kompakt ? ' kompakt' : '') + '"><tr><th style="width:82px">Günler / Dersler</th>';
+      for (let i = 0; i < H; i++) {
+        const c = tamCetvel[i] || { bas: '', bit: '', saat: i };
+        h += '<th>' + (c.saat + 1) + '. Ders' + (ay.hucreSaat ? '<div style="font-weight:400;font-size:7pt">' + esc(c.bas) + '–' + esc(c.bit) + '</div>' : '') + '</th>';
       }
       h += '</tr>';
+      for (let d = 0; d < G.length; d++) {
+        h += '<tr><td class="gun-sol">' + esc(G[d]) + '</td>';
+        for (let i = 0; i < H; i++) {
+          const c = tamCetvel[i] || { bas: '', bit: '', saat: i };
+          const v = tab[d][i];
+          if (v) {
+            const ders = Store.ders(v.dersId);
+            h += '<td><div class="ders">' + esc(Store.sinifAdi(v.sinifId)) + '</div>' +
+              '<div class="kisi">' + esc(ders ? (ders.kisa || ders.ad) : '') + '</div>' +
+              (v.derslikId ? '<div class="yer">' + esc((Store.derslik(v.derslikId) || {}).ad || '') + '</div>' : '') +
+              (ay.hucreSaat ? '<div class="hs">' + esc(c.bas) + '–' + esc(c.bit) + '</div>' : '') + '</td>';
+          } else if ((o.kisitlar?.kapaliSaatler || []).some(([gd, gh]) => gd === d && gh === c.saat)) {
+            h += '<td class="kapali">İzinli</td>';
+          } else if (nobetYaz && nobet && nobet.gun === d) {
+            h += '<td class="nobet">' + esc(nbMetin) + (yerAdi ? '<div class="yer">' + esc(yerAdi) + '</div>' : '') + '</td>';
+          } else {
+            h += '<td class="bosluk"></td>';
+          }
+        }
+        h += '</tr>';
+      }
+      h += '</table>';
+    } else {
+      // DİKEY RESMİ PROGRAM: Günler Yukarıda, Birleştirilmiş Bloklu
+      h += '<table class="p r' + Math.min(12, Math.max(5, H)) + '"><tr><th class="saat">Saat</th>' +
+        G.map(g => '<th>' + esc(g.toLocaleUpperCase('tr')) + '</th>').join('') + '</tr>';
+      for (let i = 0; i < H; i++) {
+        const c = tamCetvel[i] || { bas: '', bit: '', saat: i };
+        const ikili = s.ayarlar.ogretimSekli === 'ikili';
+        const grup = ikili ? (c.grup === 'ogle' ? 'Öğle ' : 'Sabah ') : '';
+        const ogle = !ikili && s.ayarlar.ogleArasiSonrasi === i + 1;
+        h += '<tr' + (ogle ? ' class="ogle"' : '') + '><td class="saat">' + grup + (c.saat + 1) + '. Ders' +
+          (ay.hucreSaat ? '<br><span style="font-weight:400;font-size:7.5pt">' + esc(c.bas) + '–' + esc(c.bit) + '</span>' : '') + '</td>';
+        for (let d = 0; d < G.length; d++) {
+          if (span[d][i] === 0) continue;
+          const v = tab[d][i];
+          if (v) {
+            const ders = Store.ders(v.dersId);
+            const rs = span[d][i] > 1 ? ' rowspan="' + span[d][i] + '"' : '';
+            h += '<td' + rs + '><div class="ders">' + esc(Store.sinifAdi(v.sinifId)) + '</div>' +
+              '<div class="kisi">' + esc(ders ? ders.ad : '') + '</div>' +
+              (v.derslikId ? '<div class="yer">(' + esc((Store.derslik(v.derslikId) || {}).ad || '') + ')</div>' : '') + '</td>';
+          } else if ((o.kisitlar?.kapaliSaatler || []).some(([gd, gh]) => gd === d && gh === c.saat)) {
+            h += '<td class="kapali">Kapalı / İzinli</td>';
+          } else if (nobetYaz && nobet && nobet.gun === d) {
+            h += '<td class="nobet">' + esc(nbMetin) + (yerAdi ? '<div class="yer">' + esc(yerAdi) + '</div>' : '') + '</td>';
+          } else h += '<td class="bosluk"></td>';
+        }
+        h += '</tr>';
+      }
+      h += '</table>';
     }
-    h += '</table>';
 
-    h += '<div class="imza"><div class="ad">' + esc(o.ad) + ' · ' + esc(o.id) + '</div>' +
-      '<div class="not">Haftalık ders saati: ' + toplam + ' · ' + sinifSet.size + ' sınıf · ' + blokSay + ' blok</div></div>';
-    h += onayBloku(s);
+    if (ay.dersListesi && dersOzetMap.size) {
+      const sat = Array.from(dersOzetMap.entries()).map(([k, saat]) => {
+        const [sid, did] = k.split('|');
+        return { sinif: Store.sinifAdi(sid), ders: Store.dersAdi(did), saat };
+      }).sort((a, b) => a.sinif.localeCompare(b.sinif, 'tr'));
+      h += '<div class="liste"><table><tr><th>Sınıf</th><th>Ders</th><th style="width:55px">Saat</th><th>Sınıf</th><th>Ders</th><th style="width:55px">Saat</th></tr>';
+      for (let i = 0; i < sat.length; i += 2) {
+        const a = sat[i], b = sat[i + 1];
+        h += '<tr><td>' + esc(a.sinif) + '</td><td>' + esc(a.ders) + '</td><td>' + a.saat + '</td>' +
+          (b ? '<td>' + esc(b.sinif) + '</td><td>' + esc(b.ders) + '</td><td>' + b.saat + '</td>' : '<td></td><td></td><td></td>') + '</tr>';
+      }
+      h += '</table></div>';
+    }
+
+    const tebligYazi = ay.tebligMetni || ('Yukarıdaki haftalık ders programı ve nöbet görevi ' + ay.tarih + ' tarihinden itibaren geçerli olmak üzere şahsınıza tebliğ edilmiştir.');
+    if (ay.tebligGoster) {
+      h += '<div class="teblig-not"><b>Tebliğ:</b> ' + esc(tebligYazi) + '</div>';
+    }
+    const solTebellug = ay.tebligGoster ? { unvan: 'Aslını Elden Teslim Aldım (Tebellüğ)', alt: 'Tarih: ..... / ..... / 20...', ad: o.ad } : null;
+    h += onayBloku(s, solTebellug);
     h += '</div>';
     return h;
   }
 
-  /* ---------------- Sınıf programı ---------------- */
+  /* ---------------- Sınıf programı (Resmi MEB · Birleştirilmiş Bloklu) ---------------- */
+  function ayniSinifBlok(a, b) {
+    return !!(a && b && a.dersId === b.dersId && a.ogretmenId === b.ogretmenId && (a.derslikId || null) === (b.derslikId || null));
+  }
+
   function sinifSayfa(s, sinifId) {
     const c = Store.sinif(sinifId);
     if (!c || !s.program || !s.program[sinifId]) return '';
+    const ay = ciktiAyar(s);
     const G = s.ayarlar.gunler;
     const gu = Solver.sinifGunUzunluklari(s, c);
     const H = Math.max.apply(null, gu);
     const cetvel = Store.saatCetveli(c.grup);
     const prog = s.program[sinifId];
     const rehber = c.rehberOgretmenId ? Store.ogretmenAdi(c.rehberOgretmenId) : null;
+    const toplamSaat = s.dagitim.filter(a => a.sinifId === sinifId).reduce((t, a) => t + (Number(a.haftalikSaat) || 0), 0);
+
+    // Blok birleştirme (rowspan)
+    const span = G.map(() => new Int8Array(H));
+    for (let d = 0; d < G.length; d++) {
+      let i = 0;
+      while (i < H) {
+        if (i >= gu[d]) { span[d][i] = 1; i++; continue; }
+        const v = prog[d] && prog[d][i];
+        if (!v) { span[d][i] = 1; i++; continue; }
+        let len = 1;
+        while (i + len < gu[d] && ayniSinifBlok(v, prog[d][i + len]) && (s.ayarlar.ogleArasiSonrasi !== i + len)) len++;
+        span[d][i] = len;
+        for (let k = 1; k < len; k++) span[d][i + k] = 0;
+        i += len;
+      }
+    }
 
     let h = '<div class="sayfa">';
-    h += ustBilgi(s, esc(c.ad) + ' SINIFI HAFTALIK DERS PROGRAMI',
-      (rehber ? 'Rehber Öğretmen: <b>' + esc(rehber) + '</b> &nbsp;·&nbsp; ' : '') +
-      'Oluşturma Tarihi: ' + bugun());
+    h += ustBilgi(s, c.ad + ' SINIFI HAFTALIK DERS PROGRAMI', '');
 
-    h += '<table class="p r' + Math.min(12, Math.max(5, H + 2)) + '"><tr><th class="saat">Saat</th>' +
-      G.map(g => '<th>' + esc(g) + '</th>').join('') + '</tr>';
+    h += '<table class="meta-tbl"><tr>' +
+      '<td class="lbl">Sınıf / Şube</td><td><b>' + esc(c.ad) + '</b></td>' +
+      '<td class="lbl">Sınıf Rehber Öğrt.</td><td><b>' + esc(rehber || 'Atanmadı') + '</b></td>' +
+      '<td class="lbl">Haftalık Ders</td><td><b>' + toplamSaat + ' Saat</b></td>' +
+      '<td class="lbl">' + (ay.sayi ? 'Sayı / Tarih' : 'Yürürlük Tarihi') + '</td><td>' + (ay.sayi ? esc(ay.sayi) + ' · ' : '') + esc(ay.tarih) + '</td>' +
+      '</tr></table>';
+
+    h += '<table class="p r' + Math.min(12, Math.max(5, H + 1)) + '"><tr><th class="saat">Saat</th>' +
+      G.map(g => '<th>' + esc(g.toLocaleUpperCase('tr')) + '</th>').join('') + '</tr>';
 
     for (let i = 0; i < H; i++) {
       const ct = cetvel[i] || { bas: '', bit: '' };
       const ogle = s.ayarlar.ogleArasiSonrasi === i + 1;
-      h += '<tr' + (ogle ? ' class="ogle"' : '') + '><td class="saat">' + (i + 1) + '.<br>' + ct.bas + '<br>' + ct.bit + '</td>';
+      h += '<tr' + (ogle ? ' class="ogle"' : '') + '><td class="saat">' + (i + 1) + '. Ders<br><span style="font-weight:400;font-size:7.5pt">' + esc(ct.bas) + '–' + esc(ct.bit) + '</span></td>';
       for (let d = 0; d < G.length; d++) {
+        if (span[d][i] === 0) continue;
         if (i >= gu[d]) { h += '<td class="bosluk"></td>'; continue; }
         const v = prog[d] && prog[d][i];
         if (v) {
           const ders = Store.ders(v.dersId);
-          h += '<td><div class="ders">' + esc(ders ? ders.ad : '') + '</div>' +
+          const rs = span[d][i] > 1 ? ' rowspan="' + span[d][i] + '"' : '';
+          h += '<td' + rs + '><div class="ders">' + esc(ders ? ders.ad : '') + '</div>' +
             '<div class="kisi">' + esc(Store.ogretmenAdi(v.ogretmenId)) + '</div>' +
-            (v.derslikId ? '<div class="yer">' + esc((Store.derslik(v.derslikId) || {}).ad || '') + '</div>' : '') + '</td>';
+            (v.derslikId ? '<div class="yer">(' + esc((Store.derslik(v.derslikId) || {}).ad || '') + ')</div>' : '') + '</td>';
         } else h += '<td class="bosluk"></td>';
       }
       h += '</tr>';
@@ -212,16 +428,107 @@
       .map(a => ({ ders: Store.dersAdi(a.dersId), ogr: Store.ogretmenAdi(a.ogretmenId), saat: a.haftalikSaat }))
       .sort((a, b) => a.ders.localeCompare(b.ders, 'tr'));
 
-    h += '<div class="liste"><table><tr><th style="width:34%">Ders</th><th>Öğretmen</th><th style="width:60px">Saat</th>' +
-      '<th style="width:34%">Ders</th><th>Öğretmen</th><th style="width:60px">Saat</th></tr>';
+    h += '<div class="liste"><table><tr><th style="width:26%">Ders Adı</th><th style="width:19%">Öğretmen</th><th style="width:5%">Saat</th>' +
+      '<th style="width:26%">Ders Adı</th><th style="width:19%">Öğretmen</th><th style="width:5%">Saat</th></tr>';
     for (let i = 0; i < liste.length; i += 2) {
       const a = liste[i], b = liste[i + 1];
-      h += '<tr><td>' + esc(a.ders) + '</td><td>' + esc(a.ogr) + '</td><td>' + a.saat + '</td>' +
-        (b ? '<td>' + esc(b.ders) + '</td><td>' + esc(b.ogr) + '</td><td>' + b.saat + '</td>' : '<td></td><td></td><td></td>') + '</tr>';
+      h += '<tr><td>' + esc(a.ders) + '</td><td>' + esc(a.ogr) + '</td><td style="text-align:center">' + a.saat + '</td>' +
+        (b ? '<td>' + esc(b.ders) + '</td><td>' + esc(b.ogr) + '</td><td style="text-align:center">' + b.saat + '</td>' : '<td></td><td></td><td></td>') + '</tr>';
     }
     h += '</table></div>';
-    h += onayBloku(s);
+    const solReh = rehber ? { unvan: 'Sınıf Rehber Öğretmeni', alt: c.ad + ' Şubesi', ad: rehber } : null;
+    h += onayBloku(s, solReh);
     h += '</div>';
+    return h;
+  }
+
+  /* ---------------- Okul Çarşaf Ders Programı (Tüm Sınıflar / Tüm Öğretmenler Tek Çizelge) ---------------- */
+  function carsafSinifSayfa(s) {
+    const G = s.ayarlar.gunler || [];
+    const H = s.ayarlar.ogretimSekli === 'ikili'
+      ? (s.ayarlar.ikili.sabahDers || 7) + (s.ayarlar.ikili.ogleDers || 7)
+      : Math.max(...(s.siniflar || []).map(c => Math.max(...Solver.sinifGunUzunluklari(s, c), 1)), s.ayarlar.maxGunlukSaat || 8);
+    const ay = ciktiAyar(s);
+
+    let h = '<div class="sayfa">';
+    h += ustBilgi(s, 'OKUL GENEL (ÇARŞAF) SINIF DERS PROGRAMI',
+      (ay.sayi ? 'Sayı: ' + esc(ay.sayi) + ' · ' : '') + 'Tarih: ' + esc(ay.tarih));
+
+    h += '<table class="carsaf"><thead><tr><th rowspan="2" style="width:46px">Sınıf</th>';
+    G.forEach(g => { h += '<th colspan="' + H + '" class="gun-bas">' + esc(g.toLocaleUpperCase('tr')) + '</th>'; });
+    h += '</tr><tr>';
+    G.forEach(() => {
+      for (let i = 0; i < H; i++) h += '<th class="' + (i === 0 ? 'gun-bas' : '') + '">' + (i + 1) + '</th>';
+    });
+    h += '</tr></thead><tbody>';
+
+    (s.siniflar || []).forEach(c => {
+      const gu = Solver.sinifGunUzunluklari(s, c);
+      const prog = s.program?.[c.id] || [];
+      h += '<tr><td class="ad-col">' + esc(c.ad) + '</td>';
+      G.forEach((_, d) => {
+        for (let i = 0; i < H; i++) {
+          const cls = i === 0 ? 'gun-bas' : '';
+          if (i >= gu[d]) { h += '<td class="' + cls + '" style="background:#f1f5f9"></td>'; continue; }
+          const v = prog[d] && prog[d][i];
+          if (v) {
+            const ders = Store.ders(v.dersId);
+            const kisaD = ders ? (ders.kisa || ders.ad.slice(0, 4)) : '?';
+            const kisaO = kisaOgrAd(Store.ogretmenAdi(v.ogretmenId));
+            h += '<td class="' + cls + '"><div class="cd">' + esc(kisaD) + '</div><div class="co">' + esc(kisaO) + '</div></td>';
+          } else {
+            h += '<td class="' + cls + '"></td>';
+          }
+        }
+      });
+      h += '</tr>';
+    });
+    h += '</tbody></table>' + onayBloku(s) + '</div>';
+    return h;
+  }
+
+  function carsafOgretmenSayfa(s) {
+    const G = s.ayarlar.gunler || [];
+    const H = s.ayarlar.ogretimSekli === 'ikili'
+      ? (s.ayarlar.ikili.sabahDers || 7) + (s.ayarlar.ikili.ogleDers || 7)
+      : (s.ayarlar.maxGunlukSaat || 8);
+    const ay = ciktiAyar(s);
+
+    let h = '<div class="sayfa">';
+    h += ustBilgi(s, 'OKUL GENEL (ÇARŞAF) ÖĞRETMEN DERS PROGRAMI',
+      (ay.sayi ? 'Sayı: ' + esc(ay.sayi) + ' · ' : '') + 'Tarih: ' + esc(ay.tarih));
+
+    h += '<table class="carsaf"><thead><tr><th rowspan="2" style="width:92px">Öğretmen</th>';
+    G.forEach(g => { h += '<th colspan="' + H + '" class="gun-bas">' + esc(g.toLocaleUpperCase('tr')) + '</th>'; });
+    h += '</tr><tr>';
+    G.forEach(() => {
+      for (let i = 0; i < H; i++) h += '<th class="' + (i === 0 ? 'gun-bas' : '') + '">' + (i + 1) + '</th>';
+    });
+    h += '</tr></thead><tbody>';
+
+    (s.ogretmenler || []).forEach(o => {
+      const cetvel = Store.ogretmenSaatleri(s, o.id);
+      const nb = s.nobet?.atama?.[o.id];
+      const bySaat = new Map(cetvel.map((z, idx) => [s.ayarlar.ogretimSekli === 'ikili' ? idx : z.saat, z]));
+      h += '<tr><td class="ad-col" style="width:92px">' + esc(o.ad) + '</td>';
+      G.forEach((_, d) => {
+        for (let i = 0; i < H; i++) {
+          const cls = i === 0 ? 'gun-bas' : '';
+          const row = bySaat.get(i);
+          const v = row && row.gunler[d];
+          if (v) {
+            const ders = Store.ders(v.dersId);
+            h += '<td class="' + cls + '"><div class="cd">' + esc(Store.sinifAdi(v.sinifId)) + '</div><div class="co">' + esc(ders ? (ders.kisa || ders.ad.slice(0, 4)) : '') + '</div></td>';
+          } else if (nb && nb.gun === d) {
+            h += '<td class="' + cls + ' c-nb">NB</td>';
+          } else {
+            h += '<td class="' + cls + '"></td>';
+          }
+        }
+      });
+      h += '</tr>';
+    });
+    h += '</tbody></table>' + onayBloku(s) + '</div>';
     return h;
   }
 
@@ -649,15 +956,25 @@
 
   /* ---------------- Dışa açılan üretici fonksiyonlar ---------------- */
 
-  function ogretmenPdf(ogretmenId) { return sayfaSar(ogretmenSayfa(Store.get(), ogretmenId)); }
+  function ogretmenPdf(ogretmenId, opt) { return sayfaSar(ogretmenSayfa(Store.get(), ogretmenId, opt)); }
   function sinifPdf(sinifId) { return sayfaSar(sinifSayfa(Store.get(), sinifId)); }
   function nobetPdf() { return sayfaSar(nobetSayfa(Store.get())); }
   function genelPdf() { return sayfaSar(genelSayfa(Store.get())); }
   function adaletPdf() { return sayfaSar(adaletSayfa(Store.get())); }
-
-  function topluOgretmenPdf(idler) {
+  function carsafSinifPdf(kagit) {
     const s = Store.get();
-    return sayfaSar((idler || s.ogretmenler.map(o => o.id)).map(id => ogretmenSayfa(s, id)).join(''));
+    const k = kagit || ciktiAyar(s).carsafKagit || 'A3';
+    return sayfaSar(carsafSinifSayfa(s), '@page { size: ' + k + ' landscape; margin: 6mm; }');
+  }
+  function carsafOgretmenPdf(kagit) {
+    const s = Store.get();
+    const k = kagit || ciktiAyar(s).carsafKagit || 'A3';
+    return sayfaSar(carsafOgretmenSayfa(s), '@page { size: ' + k + ' landscape; margin: 6mm; }');
+  }
+
+  function topluOgretmenPdf(idler, opt) {
+    const s = Store.get();
+    return sayfaSar((idler || s.ogretmenler.map(o => o.id)).map(id => ogretmenSayfa(s, id, opt)).join(''));
   }
   function topluSinifPdf(idler) {
     const s = Store.get();
@@ -671,16 +988,52 @@
       nobetSayfa(s) + genelSayfa(s) + adaletSayfa(s));
   }
 
+  /* ---------------- Sınıf Rehberliği & Öğrenci Kulübü Resmi Listeleri ---------------- */
+  function sinifRehberlikListesiSayfa(s) {
+    const ay = ciktiAyar(s);
+    const satirlar = (s.siniflar || []).map((c, i) => {
+      const o = c.rehberOgretmenId ? (s.ogretmenler || []).find(x => x.id === c.rehberOgretmenId) : null;
+      return '<tr><td class="orta">' + (i + 1) + '</td><td><b>' + esc(c.ad) + '</b></td>' +
+        '<td>' + esc(o ? o.ad : 'Atanmadı') + '</td><td>' + esc(o ? (o.brans || '—') : '—') + '</td>' +
+        '<td>' + esc(o ? (o.kulup || '—') : '—') + '</td></tr>';
+    }).join('');
+    return '<div class="sayfa">' +
+      ustBilgi(s, 'SINIF REHBER ÖĞRETMENLİĞİ LİSTESİ', (ay.sayi ? 'Sayı: ' + esc(ay.sayi) + ' · ' : '') + 'Tarih: ' + esc(ay.tarih)) +
+      '<table class="dz"><tr><th class="orta" style="width:40px">#</th><th style="width:14%">Sınıf / Şube</th>' +
+      '<th style="width:28%">Sınıf Rehber Öğretmeni</th><th style="width:22%">Branşı</th><th>Öğrenci Kulübü</th></tr>' +
+      satirlar + '</table>' + onayBloku(s) + '</div>';
+  }
+
+  function ogrenciKulubuListesiSayfa(s) {
+    const ay = ciktiAyar(s);
+    const rehMap = new Map();
+    (s.siniflar || []).forEach(c => { if (c.rehberOgretmenId) rehMap.set(c.rehberOgretmenId, c.ad); });
+    const satirlar = (s.ogretmenler || []).filter(o => (o.kulup || '').trim() || rehMap.has(o.id)).map((o, i) =>
+      '<tr><td class="orta">' + (i + 1) + '</td><td><b>' + esc(o.ad) + '</b></td>' +
+      '<td>' + esc(o.brans || '—') + '</td><td>' + esc(o.kulup || '—') + '</td>' +
+      '<td class="orta">' + esc(rehMap.get(o.id) || '—') + '</td></tr>'
+    ).join('') || '<tr><td colspan="5" class="orta">Henüz kulüp veya sınıf rehberliği ataması girilmedi.</td></tr>';
+    return '<div class="sayfa">' +
+      ustBilgi(s, 'ÖĞRENCİ KULÜPLERİ VE DANIŞMAN ÖĞRETMEN LİSTESİ', (ay.sayi ? 'Sayı: ' + esc(ay.sayi) + ' · ' : '') + 'Tarih: ' + esc(ay.tarih)) +
+      '<table class="dz"><tr><th class="orta" style="width:40px">#</th><th style="width:26%">Danışman Öğretmen</th>' +
+      '<th style="width:20%">Branşı</th><th>Öğrenci Kulübü</th><th class="orta" style="width:14%">Sınıf Rehberliği</th></tr>' +
+      satirlar + '</table>' + onayBloku(s) + '</div>';
+  }
+
   function puantajPdf(secenek) { return sayfaSar(puantajSayfa(Store.get(), secenek)); }
   function vekaletPdf(v) { return sayfaSar(vekaletSayfa(Store.get(), v)); }
+  function sinifRehberlikListesiPdf() { return sayfaSar(sinifRehberlikListesiSayfa(Store.get())); }
+  function ogrenciKulubuListesiPdf() { return sayfaSar(ogrenciKulubuListesiSayfa(Store.get())); }
 
   global.Rapor = {
     ogretmenPdf, sinifPdf, nobetPdf, genelPdf, adaletPdf, puantajPdf, vekaletPdf, enKotuPdf,
+    carsafSinifPdf, carsafOgretmenPdf, sinifRehberlikListesiPdf, ogrenciKulubuListesiPdf,
     topluOgretmenPdf, topluSinifPdf, hepsiPdf,
     ogretmenSayfa, sinifSayfa, nobetSayfa, adaletSayfa, adaletVerisi, puantajSayfa, vekaletSayfa,
+    carsafSinifSayfa, carsafOgretmenSayfa, sinifRehberlikListesiSayfa, ogrenciKulubuListesiSayfa,
     enKotuProgramlar, enKotuOzetSayfa,
     excelXml, eOkulCsv,
-    onayBloku, sayfaSar, bugun,
+    onayBloku, idareImzalari, sayfaSar, bugun, ciktiAyar,
   };
 
 })(window);
