@@ -292,7 +292,7 @@ const { Store, Solver, Yayin, Secici, Formlar, Rapor, Nobet, Oneri } = ctx;
   Store.set(st);
   const html = Rapor.ogretmenSayfa(Store.get(), 'o1');
   assert.ok(html.includes('rowspan="2"'), '2 saatlik bitişik dersler rowspan ile birleştirilmeli');
-  assert.ok(html.includes('4 Blok'), 'Özet satırında blok sayısı yer almalı');
+  assert.ok(html.includes('Müdür Yardımcısı') && html.includes('Okul Müdürü'), 'Alt imzada idareci ve okul müdürü yer almalı');
 
   // 9) En kotu programlar siralamasi ve PDF ciktisi
   const ek = Rapor.enKotuProgramlar(Store.get(), 5);
