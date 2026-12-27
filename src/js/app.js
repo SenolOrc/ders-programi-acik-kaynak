@@ -104,6 +104,94 @@
   });
 
   document.getElementById('btnYedek').addEventListener('click', () => yedekGecmisiModal());
+  const btnSifirla = document.getElementById('btnSifirla');
+  if (btnSifirla) btnSifirla.addEventListener('click', () => sifirlaModal());
+
+  function sifirlaModal() {
+    const s = Store.get();
+    let otoYedek = true;
+    let mRef = null;
+    const ozetMetin = (s.siniflar || []).length + ' şube · ' + (s.ogretmenler || []).length + ' öğretmen · ' +
+      (s.dagitim || []).length + ' dağıtım' + (s.program ? ' · Program kurulu' : ' · Program yok');
+
+    const yedekAl = async (etiket) => {
+      if (!otoYedek || !window.api?.project?.backup) return true;
+      const r = await window.api.project.backup(Store.get(), etiket);
+      if (!r || !r.ok) {
+        bildir((r && r.error) || 'Otomatik yedek alınamadığı için sıfırlama durduruldu.', 'hata', 6000);
+        return false;
+      }
+      return true;
+    };
+
+    const programiTemizle = () => {
+      UI.modal('⚠️ Kesinlikle emin misiniz?', el('div', { style: { fontSize: '13.5px', lineHeight: '1.6' }, html:
+        'Yerleşmiş ders programı, kilitler, nöbet atamaları ve günlük vekâlet kayıtları silinecektir.<br>' +
+        'Okul ayarları, dersler, sınıflar, öğretmenler ve ders dağıtımı <b>korunur</b>.' +
+        (otoYedek ? '<br><br>Öncesinde Yedek Geçmişine otomatik yedek alınacaktır.' : '') }), [
+        { text: 'Vazgeç' },
+        {
+          text: 'Evet, Kesinlikle Eminim — Temizle', sinif: 'kirmizi',
+          onclick: async () => {
+            if (!(await yedekAl('Program temizleme öncesi otomatik yedek'))) return;
+            Store.guncelle(st => {
+              st.program = null;
+              st.kilitler = [];
+              if (st.nobet) st.nobet.atama = {};
+              (st.ogretmenler || []).forEach(o => { o.nobetGunu = null; o.nobetYeriId = null; });
+              st.vekalet = [];
+              delete st.yayin;
+            });
+            await Store.flush();
+            if (mRef) mRef.kapat();
+            bildir('Program, nöbet ve kilitler temizlendi.' + (otoYedek ? ' Önceki durum Yedek Geçmişine kaydedildi.' : ''), 'iyi', 5500);
+            goster('olustur');
+          },
+        },
+      ], '500px');
+    };
+
+    const herSeyiSifirla = () => {
+      UI.modal('⚠️ Kesinlikle emin misiniz?', el('div', { style: { fontSize: '13.5px', lineHeight: '1.6' }, html:
+        '<b>TÜM veriler tamamen silinecektir:</b> ' + UI.esc(ozetMetin) + '.<br>' +
+        'Uygulama yeni boş bir okul projesi olarak sıfırlanacaktır.' +
+        (otoYedek ? '<br><br>Sıfırlamadan hemen önce Yedek Geçmişine otomatik yedek alınacaktır.' : '<br><br>⚠️ Otomatik yedek kapalı — silinen veriler geri alınamaz!') }), [
+        { text: 'Vazgeç' },
+        {
+          text: 'Evet, Kesinlikle Eminim — Her Şeyi Sıfırla', sinif: 'kirmizi',
+          onclick: async () => {
+            if (!(await yedekAl('Tam sıfırlama öncesi otomatik yedek'))) return;
+            Store.set(Store.bosProje());
+            await Store.flush();
+            if (mRef) mRef.kapat();
+            bildir('Tüm veriler sıfırlandı ve yeni boş proje açıldı.' + (otoYedek ? ' Eski proje Yedek Geçmişinden geri yüklenebilir.' : ''), 'iyi', 6000);
+            goster('ayarlar');
+          },
+        },
+      ], '520px');
+    };
+
+    const govde = el('div', {},
+      el('div', { class: 'uyari dikkat' },
+        el('b', {}, 'Mevcut proje: '), ozetMetin),
+      el('div', { style: { marginBottom: '12px' } },
+        UI.onayKutu('Sıfırlamadan önce Yedek Geçmişine otomatik yedek al (önerilir)', otoYedek, v => { otoYedek = v; })),
+      el('div', { class: 'form-grid-2' },
+        el('div', { style: { border: '1px solid var(--line)', borderRadius: '8px', padding: '12px', background: '#f8fafc', display: 'flex', flexDirection: 'column', gap: '8px' } },
+          el('div', { style: { fontWeight: '700', fontSize: '13.5px' } }, '1) Sadece Programı Temizle'),
+          el('div', { style: { fontSize: '12px', color: 'var(--muted)', flex: '1' } },
+            'Yerleşmiş ders programı, kilitler, nöbet atamaları ve vekâletler silinir. Öğretmenler, sınıflar, dersler ve dağıtım korunur.'),
+          el('button', { class: 'btn', onclick: programiTemizle }, '🧼 Programı ve Nöbeti Temizle')),
+        el('div', { style: { border: '1px solid #fecaca', borderRadius: '8px', padding: '12px', background: '#fef2f2', display: 'flex', flexDirection: 'column', gap: '8px' } },
+          el('div', { style: { fontWeight: '700', fontSize: '13.5px', color: '#991b1b' } }, '2) Her Şeyi Sıfırla (Yeni Boş Okul)'),
+          el('div', { style: { fontSize: '12px', color: '#7f1d1d', flex: '1' } },
+            'Tüm okul bilgileri, dersler, sınıflar, öğretmenler, dağıtım, nöbet ve program silinir. Tertemiz boş proje açılır.'),
+          el('button', { class: 'btn kirmizi', onclick: herSeyiSifirla }, '🗑️ Her Şeyi Sıfırla'))),
+      el('div', { class: 'ipucu', style: { marginTop: '10px' } },
+        'İpucu: Bir daha kullanmak için üst çubuktaki "💾 Farklı Kaydet (.dpj)" ile projenizi bilgisayarınıza ayrı dosya olarak da kaydedebilirsiniz.'));
+
+    mRef = UI.modal('🧹 Sıfırla / Yeni Boş Proje', govde, [{ text: 'Vazgeç' }], '720px');
+  }
 
   async function yedekGecmisiModal() {
     const kaps = el('div');
@@ -192,14 +280,7 @@
   window.api.on('menu:reload', async () => {
     if ((await kapatmadanKaydet()).ok) window.location.reload();
   });
-  window.api.on('menu:new', () => {
-    onay('Yeni boş proje açılacak. Önce mevcut proje yedeklenecek. Devam edilsin mi?', async () => {
-      if (!(await kapatmadanKaydet()).ok) return;
-      const r = await Store.yedekle();
-      if (!r.ok) return bildir(r.error || 'Yedek alınamadı.', 'hata');
-      Store.set(Store.bosProje()); goster('ayarlar'); bildir('Yeni proje oluşturuldu.');
-    });
-  });
+  window.api.on('menu:new', () => sifirlaModal());
   window.api.on('menu:open', () => document.getElementById('btnAc').click());
   window.api.on('menu:save', () => document.getElementById('btnKaydet').click());
   window.api.on('menu:help', () => goster('yardim'));
@@ -391,6 +472,6 @@ Dosya → Projeyi Kaydet ile ayrı bir dosyaya (.dpj) yedekleyebilir, başka bil
     rozetleriGuncelle();
   })();
 
-  global.App = { kapatmadanKaydet, goster, temizleEkle, temizleCalistir };
+  global.App = { kapatmadanKaydet, goster, temizleEkle, temizleCalistir, yedekGecmisiModal, sifirlaModal };
 
 })(window);

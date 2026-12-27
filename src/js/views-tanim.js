@@ -165,6 +165,13 @@
           Store.guncelle(d => { d.cikti.imzalar.push({ unvan: '', ad: '' }); }); yenile();
         }
       }, '+ İmza Alanı Ekle')] : null));
+    kap.appendChild(kart('Yedekleme ve Sıfırlama', el('div', {},
+      el('div', { class: 'ipucu', style: { marginBottom: '10px' } },
+        'Projenizi ayrı .dpj dosyası olarak saklayabilir, açıklamalı yedek geçmişinden önceki bir ana dönebilir veya onay vererek tüm verileri sıfırlayabilirsiniz.'),
+      el('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
+        el('button', { class: 'btn ana', onclick: () => global.App?.yedekGecmisiModal && global.App.yedekGecmisiModal() }, '🗄️ Yedek Geçmişi / Yedek Al'),
+        el('button', { class: 'btn', onclick: async () => { const r = await Store.kaydetFarkli(); if (r.ok) bildir('Proje dosyası kaydedildi.', 'iyi'); } }, '💾 Farklı Kaydet (.dpj)'),
+        el('button', { class: 'btn kirmizi', onclick: () => global.App?.sifirlaModal && global.App.sifirlaModal() }, '🧹 Sıfırla / Yeni Boş Proje')))));
   };
 
   /* ============================ DERSLER ============================ */
