@@ -35,8 +35,8 @@ npm start
 
 Sıfırdan kurulum, ilk resmi MEB PDF çıktısı, süt izni, özel teneffüs, dönem içi kadro devri, nöbet, yedekleme ve sıfırlama adımlarını kırmızı işaretli ekran görüntüleriyle anlatan Türkçe kullanım rehberi:
 
-- **[Tek Parça Görselli Kullanım Rehberi (PDF · 23 Sayfa)](docs/DERS_PROGRAMI_KULLANIM_REHBERI_v1_10_1.pdf)** — Yazdırmaya ve çevrimdışı incelemeye uygun tam kılavuz.
-- **[Kitapçık 1: Hızlı Başlangıç (8 Adımda İlk Program)](docs/KITAPCIK_1_HIZLI_BASLANGIC.md)** — İlk kez kurulum yapan idareciler için 10 görselli temel adımlar.
+- **[Tek Parça Görselli Kullanım Rehberi (PDF · 26 Sayfa)](docs/DERS_PROGRAMI_KULLANIM_REHBERI_v1_10_1.pdf)** — Yazdırmaya ve çevrimdışı incelemeye uygun tam kılavuz.
+- **[Kitapçık 1: Hızlı Başlangıç (8 Adımda İlk Program)](docs/KITAPCIK_1_HIZLI_BASLANGIC.md)** — İlk kez kurulum yapan idareciler için 13 görselli temel adımlar (çizelgeye ders ekleme ve şubelere toplu yazma dâhil).
 - **[Kitapçık 2: İleri İşlemler Başvuru Rehberi](docs/KITAPCIK_2_ILERI_ISLEMLER.md)** — Mevzuat, düzenleme, canlı ders aktarma, dönem içi devir, nöbet, yedekleme ve sıfırlama.
 
 Tüm rehber ekran görüntüleri kurgusal okul (`ÖRNEK ANADOLU LİSESİ`) ve numaralandırılmış personel adlarıyla (`Öğretmen 1`, `Müdür Yardımcısı 1`, `Okul Müdürü 1`) hazırlandı.
