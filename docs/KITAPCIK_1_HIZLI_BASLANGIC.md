@@ -1,8 +1,8 @@
 # Ders Programı — Kitapçık 1: Hızlı Başlangıç (8 Adımda İlk Program)
 
 **Sürüm:** 1.10.1  
-**Standart:** ASD-STE100 Türkçe Teknik Dokümantasyon  
-**Amaç:** Uygulamayı ilk kez açan bir idarecinin sıfırdan başlayarak ilk resmi MEB PDF ders programını 8 adımda oluşturması.
+**Standart:** ASD-STE100 Türkçe Teknik Belgeleme  
+**Amaç:** Uygulamayı ilk kez açan bir idarecinin sıfırdan başlayarak ilk resmî MEB PDF ders programını 8 adımda oluşturması.
 
 > [!NOTE]
 > Bu kitapçıkta yalnızca **zorunlu temel adımlar** yer alır. Her görseldeki kırmızı **`Menü`** çerçevesi tıklamanız gereken sol menü (veya üst çubuk) öğesini, numaralı kırmızı çerçeveler (**`1`**, **`2`**, **`3`**) ise işlem sırasını gösterir. Süt izni, özel teneffüs, Google Formlar, dönem içi kadro devri, nöbet, yedekleme ve sıfırlama işlemleri için **Kitapçık 2 — İleri İşlemler Başvuru Rehberi** belgesine bakın.
@@ -43,8 +43,8 @@ Sol menüden **`📚 Dersler`** seçeneğine tıklayın.
 
 ![Adım 2 — Dersler Listesi](rehber_gorseller/02_dersler_ve_hazir_ekle.png)
 
-1. Toplu ders eklemek için **`1` numaralı düğmeye** (`📋 Hazır Listeden Ekle`) tıklayın, dersleri işaretleyin ve **`Seçilenleri Ekle`** düğmesine basın.
-2. Listede olmayan bir ders için **`2` numaralı düğmeye** (`+ Ders Ekle`) tıklayın ve adını yazın.
+1. Toplu ders eklemek için **`1` numaralı düğmeye** (`📋 Hazır Listeden Ekle`) tıklayın, dersleri işaretleyin ve **`Seçilenleri Ekle`** düğmesine tıklayın.
+2. Listede olmayan bir ders için **`2` numaralı düğmeye** (`+ Ders Ekle`) tıklayın ve dersin adını yazın.
 3. **`3` numaralı sütunda** her dersin kısa kodunu (`MAT`, `FİZ`, `REH`) kontrol edin.
 4. Bir dersin belirli saatlerini kapatmak isterseniz **`4` numaralı düğmeyi** (`🗓️ Zaman`) kullanın (ayrıntı: Kitapçık 2).
 
@@ -67,7 +67,7 @@ Sınıflara dersler tek tek değil, sınıf düzeyine göre hazırlanan **Ders �
 
 ![Adım 3B — Çizelgeye Ders Ekleme Penceresi](rehber_gorseller/03b_cizelgeye_ders_ekle.png)
 
-1. **`1` numaralı sütundaki** onay kutularından çizelgeye girecek dersleri işaretleyin (örnek: `Matematik`, `Türk Dili ve Edebiyatı`, `İngilizce`, `Rehberlik`).
+1. **`1` numaralı sütundaki** onay kutularından çizelgede yer alacak dersleri işaretleyin (örnek: `Matematik`, `Türk Dili ve Edebiyatı`, `İngilizce`, `Rehberlik`).
 2. **`2` numaralı sütuna** her işaretli dersin haftalık saatini yazın (örnek: Matematik `6`, Edebiyat `5`, İngilizce `4`).
 3. **`3` numaralı mavi düğmeye** (`Seçilenleri Ekle`) tıklayın.
 
@@ -77,12 +77,12 @@ Sınıflara dersler tek tek değil, sınıf düzeyine göre hazırlanan **Ders �
 
 ### 4A — Şubeleri Toplu Oluşturma (`🎓 Sınıflar → ⚡ Toplu Ekle`)
 
-Sol menüden **`🎓 Sınıflar`** seçeneğine tıklayın, ardından **`⚡ Toplu Ekle`** düğmesine basın.
+Sol menüden **`🎓 Sınıflar`** seçeneğine tıklayın, ardından **`⚡ Toplu Ekle`** düğmesine tıklayın.
 
 ![Adım 4A — Toplu Sınıf Ekleme Penceresi](rehber_gorseller/04a_toplu_sinif_ekle.png)
 
-1. **`1` numaralı kutuya** sınıf seviyelerini virgülle yazın (örnek: `9, 10, 11, 12`).
-2. **`2` numaralı kutuya** şube harflerini virgülle yazın (örnek: `A, B, C, D`).
+1. **`1` numaralı kutuya** sınıf seviyelerini virgülle ayırarak yazın (örnek: `9, 10, 11, 12`).
+2. **`2` numaralı kutuya** şube harflerini virgülle ayırarak yazın (örnek: `A, B, C, D`).
 3. Tüm şubeleri oluşturmak için **`3` numaralı mavi düğmeye** (`Ekle`) tıklayın.
 
 ### 4B — Ders Çizelgesini Şubelere Toplu Yazma (`🗂️ Ders Çizelgeleri → ➜ Sınıflara Uygula`)
@@ -112,7 +112,7 @@ Hazırladığınız çizelgedeki tüm dersleri (örnek: `16 ders ve 40 saat`) te
 
 ## Adım 5 — Öğretmenleri ve İdarecileri Ekleyin (`👩‍🏫 Öğretmen ve İdareci`)
 
-Sol menüden **`👩‍🏫 Öğretmen ve İdareci`** seçeneğine tıklayın, ardından **`+ Öğretmen Ekle`** düğmesine basın.
+Sol menüden **`👩‍🏫 Öğretmen ve İdareci`** seçeneğine tıklayın, ardından **`+ Öğretmen Ekle`** düğmesine tıklayın.
 
 ![Adım 5 — Yeni Öğretmen Ekleme Kartı](rehber_gorseller/05_ogretmen_ekle_karti.png)
 
@@ -162,7 +162,7 @@ Sol menüden **`⚡ Program Oluştur`** seçeneğine tıklayın.
 
 ---
 
-## Adım 8 — Onaylayın ve Resmi MEB PDF Çıktılarını Alın
+## Adım 8 — Onaylayın ve Resmî MEB PDF Çıktılarını Alın
 
 ### 8A — Programı Onaylama (`✓ Kontrol ve Onay`)
 
@@ -175,16 +175,16 @@ PDF çıktıları alabilmek için programın onaylı durumda olması gerekir.
 3. Çıktıları teslim ettikten sonra **`3` numaralı düğmeye** (`Dağıtıldı olarak işaretle`) tıklayın.
 4. Çıktı ekranına geçmek için **`4` numaralı düğmeye** (`Çıktıları aç`) tıklayın.
 
-### 8B — Resmi PDF Önizleme ve Yazdırma (`🖨️ PDF ve Yazdırma`)
+### 8B — Resmî PDF Önizleme ve Yazdırma (`🖨️ PDF ve Yazdırma`)
 
-![Adım 8B — Resmi MEB PDF Çıktıları](rehber_gorseller/10_pdf_ve_yazdirma.png)
+![Adım 8B — Resmî MEB PDF Çıktıları](rehber_gorseller/10_pdf_ve_yazdirma.png)
 
 1. **`1` numaralı satırda** **Müdür Yardımcısı** (`Müdür Yardımcısı 1`) ve **Okul Müdürü** (`Okul Müdürü 1`) adlarını yazın.
-2. **`2` numaralı satırda** öğretmen el programı düzenini (`Dikey` / `Yatay MEB`) ve sayfa düzenini (`1 A4'e 2 öğretmen`) seçin.
-3. Önce **`3` numaralı düğmeye** (`👁️ Örnek Önizle`) tıklayıp resmi belgeyi ekranda kontrol edin.
+2. **`2` numaralı satırda** öğretmen el programı düzenini (`Dikey` / `Yatay MEB`) ve sayfa yerleşimini (`1 A4'e 2 öğretmen`) seçin.
+3. Önce **`3` numaralı düğmeye** (`👁️ Örnek Önizle`) tıklayarak resmî belgeyi ekranda kontrol edin.
 4. Toplu PDF almak için **`4` numaralı düğmeye** (`📄 Hepsi Tek PDF`) tıklayın.
 5. İdare ve öğretmenler odası duvar çizelgesi için **`5` numaralı karttan** (`🗺️ Okul Çarşaf`) A3/A4 sınıf ve öğretmen çarşaf PDF dosyalarını alın.
 
 ---
 
-**Tebrikler:** İlk resmi ders programınızı oluşturdunuz ve PDF çıktısını aldınız. Süt izni, özel teneffüs, dönem içi kadro devri, nöbet, yedekleme ve sıfırlama işlemleri için **Kitapçık 2 — İleri İşlemler Başvuru Rehberi** belgesini açın.
+**Tebrikler:** İlk resmî ders programınızı oluşturdunuz ve PDF çıktısını aldınız. Süt izni, özel teneffüs, dönem içi kadro devri, nöbet, yedekleme ve sıfırlama işlemleri için **Kitapçık 2 — İleri İşlemler Başvuru Rehberi** belgesini açın.
